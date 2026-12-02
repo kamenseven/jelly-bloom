@@ -2,6 +2,10 @@
 
 An original 3D jelly-merging puzzle game built for mobile browsers.
 
+**Play now → https://kamenseven.github.io/jelly-bloom/**
+
+The public build is served from the `gh-pages` branch via GitHub Pages.
+
 Drag, release, and let soft candy collide. Equal jellies fuse into a bigger,
 brighter jelly. Keep the glass jar below the danger line and chase the highest
 candy tier.
