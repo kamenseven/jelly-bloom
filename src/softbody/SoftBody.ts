@@ -1,5 +1,4 @@
 import type { JellyLevel } from '../config/levels';
-import { clamp } from '../utils/colors';
 import type { SoftBodyTuning } from './SoftBodyConfig';
 
 export interface SoftBodyInit {
@@ -51,6 +50,10 @@ export class SoftBody {
   private lambdaEdge: Float32Array;
   private lambdaBend: Float32Array;
   private lambdaArea = 0;
+  private readonly areaGradX: Float64Array;
+  private readonly areaGradY: Float64Array;
+  private predictedVX = 0;
+  private predictedVY = 0;
 
   readonly edgeRest: Float32Array;
   readonly bendRest: Float32Array;
@@ -115,6 +118,8 @@ export class SoftBody {
     this.sideMask = new Uint8Array(this.n);
     this.lambdaEdge = new Float32Array(this.n);
     this.lambdaBend = new Float32Array(this.n);
+    this.areaGradX = new Float64Array(this.n);
+    this.areaGradY = new Float64Array(this.n);
     this.edgeRest = new Float32Array(this.n);
     this.bendRest = new Float32Array(this.n);
 
@@ -201,11 +206,15 @@ export class SoftBody {
       const j = (i + 1) % this.n;
       this.edgeRest[i] = Math.hypot(this.px[j] - this.px[i], this.py[j] - this.py[i]);
       const k = (i + 2) % this.n;
-      this.bendRest[i] = Math.hypot(this.px[k] - this.px[i], this.py[k] - this.py[i]);
+      const ax = this.px[j] - this.px[i];
+      const ay = this.py[j] - this.py[i];
+      const bx = this.px[k] - this.px[j];
+      const by = this.py[k] - this.py[j];
+      this.bendRest[i] = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
     }
   }
 
-  beginStep(dt: number, tuning: SoftBodyTuning): void {
+  beginStep(dt: number, tuning: SoftBodyTuning, accelerationX = 0, gravity = tuning.gravity): void {
     this.age += dt;
     this.lambdaArea = 0;
     this.lambdaEdge.fill(0);
@@ -217,14 +226,15 @@ export class SoftBody {
     this.prevCenterX = this.centerX;
     this.prevCenterY = this.centerY;
 
-    const damping = Math.exp(-tuning.airDamping);
-    const g = tuning.gravity * dt;
+    // airDamping is specified for a reference 120 Hz substep.
+    const damping = Math.exp(-tuning.airDamping * 120 * dt);
+    const ax = accelerationX * dt;
+    const g = gravity * dt;
     for (let i = 0; i < this.n; i++) {
       this.ppx[i] = this.px[i];
       this.ppy[i] = this.py[i];
-      this.vx[i] *= damping;
-      this.vy[i] *= damping;
-      this.vy[i] += g;
+      this.vx[i] = this.vx[i] * damping + ax;
+      this.vy[i] = this.vy[i] * damping + g;
     }
 
     const pressure = tuning.pressureAccel * dt;
@@ -249,6 +259,9 @@ export class SoftBody {
       }
     }
 
+    this.applyLiquidPressure(dt, tuning, gravity);
+    let sumVX = 0;
+    let sumVY = 0;
     for (let i = 0; i < this.n; i++) {
       const speedSq = this.vx[i] * this.vx[i] + this.vy[i] * this.vy[i];
       if (speedSq > tuning.maxNodeSpeed * tuning.maxNodeSpeed) {
@@ -258,51 +271,44 @@ export class SoftBody {
       }
       this.px[i] += this.vx[i] * dt;
       this.py[i] += this.vy[i] * dt;
+      sumVX += this.vx[i];
+      sumVY += this.vy[i];
     }
+    this.predictedVX = sumVX / this.n;
+    this.predictedVY = sumVY / this.n;
     this.updateCenter();
-    this.applyLiquidPressure(tuning);
     this.updateBounds();
   }
 
-  /**
-   * The liquid proxy changes the shape through a zero-first-order-area dipole:
-   * nodes facing the offset bulge outward, opposite nodes recede, and the
-   * global area constraint redistributes the rest. This is what makes the
-   * membrane lag behind a stopping body instead of just looking wobbly.
-   */
-  private applyLiquidPressure(tuning: SoftBodyTuning): void {
+  /** Apply a liquid pressure gradient as a bounded acceleration dipole. */
+  private applyLiquidPressure(dt: number, tuning: SoftBodyTuning, gravity: number): void {
     const qx = this.liquidX;
-    const qy = this.liquidY + this.radius * tuning.liquidSag;
-    if (qx * qx + qy * qy < 1e-10) return;
-    const maxLocal = this.radius * 0.16;
-    const gain = tuning.liquidShapeGain;
+    const qy = this.liquidY + Math.sign(gravity) * this.radius * tuning.liquidSag;
+    const offset = Math.hypot(qx, qy);
+    if (offset < 1e-5) return;
+    const scale = dt * tuning.liquidShapeGain * tuning.liquidStiffness *
+      Math.min(1, this.radius * tuning.liquidMaxOffset / offset);
     const cx = this.centerX;
     const cy = this.centerY;
-    let shiftX = 0;
-    let shiftY = 0;
+    let sumX = 0;
+    let sumY = 0;
     for (let i = 0; i < this.n; i++) {
       const dx = this.px[i] - cx;
       const dy = this.py[i] - cy;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = dx / len;
-      const ny = dy / len;
-      let bulge = (qx * nx + qy * ny) * gain;
-      if (bulge > maxLocal) bulge = maxLocal;
-      else if (bulge < -maxLocal) bulge = -maxLocal;
-      const ddx = nx * bulge;
-      const ddy = ny * bulge;
-      this.px[i] += ddx;
-      this.py[i] += ddy;
-      shiftX += ddx;
-      shiftY += ddy;
+      const invLenSq = 1 / Math.max(dx * dx + dy * dy, 1e-10);
+      const impulse = (qx * dx + qy * dy) * invLenSq * scale;
+      const dvx = dx * impulse;
+      const dvy = dy * impulse;
+      this.vx[i] += dvx;
+      this.vy[i] += dvy;
+      sumX += dvx;
+      sumY += dvy;
     }
-    // A radial dipole has a non-zero mean (q/2): remove it so internal liquid
-    // motion deforms the membrane without teleporting the whole balloon.
-    shiftX /= this.n;
-    shiftY /= this.n;
+    // The reaction of the interior balances the dipole's mean, so it can
+    // deform the membrane without a net impulse on the balloon.
     for (let i = 0; i < this.n; i++) {
-      this.px[i] -= shiftX;
-      this.py[i] -= shiftY;
+      this.vx[i] -= sumX / this.n;
+      this.vy[i] -= sumY / this.n;
     }
   }
 
@@ -328,23 +334,39 @@ export class SoftBody {
   }
 
   solveBending(dt: number, tuning: SoftBodyTuning): void {
-    const alpha = tuning.bendingCompliance / (dt * dt);
     const lambda = this.lambdaBend;
+    const alpha = tuning.bendingCompliance / (dt * dt);
     for (let i = 0; i < this.n; i++) {
-      const j = (i + 2) % this.n;
-      const dx = this.px[j] - this.px[i];
-      const dy = this.py[j] - this.py[i];
-      const dist = Math.hypot(dx, dy);
-      if (dist < 1e-8) continue;
-      const c = dist - this.bendRest[i];
-      const dLambda = (-c - alpha * lambda[i]) / (2 + alpha);
+      const j = (i + 1) % this.n;
+      const k = (i + 2) % this.n;
+      const ax = this.px[j] - this.px[i];
+      const ay = this.py[j] - this.py[i];
+      const bx = this.px[k] - this.px[j];
+      const by = this.py[k] - this.py[j];
+      const aSq = ax * ax + ay * ay;
+      const bSq = bx * bx + by * by;
+      if (aSq < 1e-10 || bSq < 1e-10) continue;
+      // A signed turn distinguishes a dent from an equally curved bulge.
+      // Scale the angle by the rest edge length to keep compliance in length units.
+      const span = (this.edgeRest[i] + this.edgeRest[j]) * 0.5;
+      let turnError = Math.atan2(ax * by - ay * bx, ax * bx + ay * by) - this.bendRest[i];
+      if (turnError < -Math.PI) turnError += 2 * Math.PI;
+      else if (turnError > Math.PI) turnError -= 2 * Math.PI;
+      const gix = -ay * span / aSq;
+      const giy = ax * span / aSq;
+      const gkx = -by * span / bSq;
+      const gky = bx * span / bSq;
+      const gjx = -gix - gkx;
+      const gjy = -giy - gky;
+      const denom = gix * gix + giy * giy + gjx * gjx + gjy * gjy + gkx * gkx + gky * gky;
+      const dLambda = (-turnError * span - alpha * lambda[i]) / (denom + alpha);
       lambda[i] += dLambda;
-      const nx = dx / dist;
-      const ny = dy / dist;
-      this.px[i] -= dLambda * nx;
-      this.py[i] -= dLambda * ny;
-      this.px[j] += dLambda * nx;
-      this.py[j] += dLambda * ny;
+      this.px[i] += dLambda * gix;
+      this.py[i] += dLambda * giy;
+      this.px[j] += dLambda * gjx;
+      this.py[j] += dLambda * gjy;
+      this.px[k] += dLambda * gkx;
+      this.py[k] += dLambda * gky;
     }
   }
 
@@ -369,18 +391,18 @@ export class SoftBody {
       const prev = (i - 1 + this.n) % this.n;
       const gx = 0.5 * (this.py[next] - this.py[prev]);
       const gy = 0.5 * (this.px[prev] - this.px[next]);
+      this.areaGradX[i] = gx;
+      this.areaGradY[i] = gy;
       denom += gx * gx + gy * gy;
     }
     if (denom < 1e-8) return;
     const dLambda = (-c - alpha * this.lambdaArea) / (denom + alpha);
     this.lambdaArea += dLambda;
+    // Apply the same gradient used in the denominator. In-place recomputation
+    // would sample already-shifted neighbors and impart spurious momentum.
     for (let i = 0; i < this.n; i++) {
-      const next = (i + 1) % this.n;
-      const prev = (i - 1 + this.n) % this.n;
-      const gx = 0.5 * (this.py[next] - this.py[prev]);
-      const gy = 0.5 * (this.px[prev] - this.px[next]);
-      this.px[i] += gx * dLambda;
-      this.py[i] += gy * dLambda;
+      this.px[i] += this.areaGradX[i] * dLambda;
+      this.py[i] += this.areaGradY[i] * dLambda;
     }
   }
 
@@ -461,21 +483,16 @@ export class SoftBody {
 
   endStep(dt: number, tuning: SoftBodyTuning): void {
     const invDt = 1 / dt;
-    const air = Math.exp(-tuning.airDamping * 3.0);
-    // A body in contact should lose a little bulk kinetic energy every step.
-    // This is uniform damping (unlike tangential node friction), so it cannot
-    // make the balloon "walk" sideways.
-    const bulkDamping = this.touched ? 0.955 : 0.998;
+    // Contact losses are confined to the corrected nodes so the rest of the
+    // membrane can recoil and transfer momentum across the balloon.
+    const contactDamping = Math.pow(1 - tuning.contactDamping, 120 * dt);
     let maxSpeedSq = 0;
     for (let i = 0; i < this.n; i++) {
       let vx = (this.px[i] - this.ppx[i]) * invDt;
       let vy = (this.py[i] - this.ppy[i]) * invDt;
-      vx *= air * bulkDamping;
-      vy *= air * bulkDamping;
       if (this.contactMask[i]) {
-        const damp = 1 - tuning.contactDamping;
-        vx *= damp;
-        vy *= damp;
+        if (!this.floorMask[i] || this.sideMask[i]) vx *= contactDamping;
+        if (!this.sideMask[i] || this.floorMask[i]) vy *= contactDamping;
       }
       // Coulomb-ish floor/wall friction. A water balloon that lands should
       // settle near the drop point instead of skating across a frictionless
@@ -498,18 +515,17 @@ export class SoftBody {
     this.centerVX = (this.centerX - this.prevCenterX) * invDt;
     this.centerVY = (this.centerY - this.prevCenterY) * invDt;
 
-    // Only *contact/constraint* impulses should slosh the liquid. A supported
-    // balloon sees a tiny +g cancellation every step and a free-falling one
-    // accelerates with gravity; both would otherwise pump the liquid to its
-    // clamp. Use a dead zone and only read the velocity jump on contact.
-    const dvx = this.centerVX - this.prevCenterVX;
-    const dvyRaw = this.centerVY - this.prevCenterVY;
     if (this.touched) {
-      const dead = 0.38;
-      if (Math.abs(dvx) > dead) this.liquidVX -= dvx * tuning.liquidInertiaGain;
-      if (Math.abs(dvyRaw) > dead * 1.8) {
-        const dvy = dvyRaw - tuning.gravity * dt;
-        this.liquidVY -= dvy * tuning.liquidInertiaGain;
+      // Compare against the actual prediction, including any per-body
+      // acceleration. Ignore small support impulses that act every substep.
+      const dx = this.centerVX - this.predictedVX;
+      const dy = this.centerVY - this.predictedVY;
+      const speed = Math.hypot(dx, dy);
+      const threshold = 20 * dt;
+      if (speed > threshold) {
+        const gain = tuning.liquidInertiaGain * (1 - threshold / speed);
+        this.liquidVX -= dx * gain;
+        this.liquidVY -= dy * gain;
       }
     }
 

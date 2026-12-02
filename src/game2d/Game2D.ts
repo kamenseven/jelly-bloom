@@ -39,7 +39,16 @@ export class Game2D {
   private gameOverTimer = 0;
   private pausedByVisibility = false;
   private draggingPointer: number | null = null;
-  private lastAimPointer = 0;
+  private aimPointerStart = { x: 0, y: 0 };
+
+  private cancelAimPointer(): void {
+    const pointer = this.draggingPointer;
+    this.draggingPointer = null;
+    this.controller.dragging = false;
+    if (pointer !== null && this.stage.hasPointerCapture(pointer)) {
+      this.stage.releasePointerCapture(pointer);
+    }
+  }
 
   constructor() {
     const canvas = document.getElementById('game-canvas');
@@ -94,6 +103,7 @@ export class Game2D {
   // ------------------------------------------------------------------ flow
 
   private startRun(isRestart = false): void {
+    this.cancelAimPointer();
     if (this.gameOverTimer) {
       window.clearTimeout(this.gameOverTimer);
       this.gameOverTimer = 0;
@@ -142,6 +152,7 @@ export class Game2D {
 
   private pause(): void {
     if (this.state.phase !== 'playing') return;
+    this.cancelAimPointer();
     this.state.transition('paused');
     this.controller.setPaused(true);
     this.hud.setInteractionEnabled(false);
@@ -322,12 +333,13 @@ export class Game2D {
     this.stage.addEventListener('pointerdown', (event) => {
       if (this.state.phase !== 'playing') return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (this.draggingPointer !== null) return;
       const x = this.renderer.screenToWorldX(event.clientX);
       const y = this.renderer.screenToWorldY(event.clientY);
       const picked = this.controller.pickSupply(x, y);
       if (!picked && !this.controller.hasSelection()) return;
       this.draggingPointer = event.pointerId;
-      this.lastAimPointer = event.clientX;
+      this.aimPointerStart = { x: event.clientX, y: event.clientY };
       this.stage.setPointerCapture(event.pointerId);
       this.hud.setHintVisible(false);
       event.preventDefault();
@@ -336,7 +348,10 @@ export class Game2D {
       if (this.state.phase !== 'playing') return;
       if (this.draggingPointer !== null && event.pointerId !== this.draggingPointer) return;
       if (this.draggingPointer === null || !this.controller.hasSelection()) return;
-      this.lastAimPointer = event.clientX;
+      if (!this.controller.dragging && Math.hypot(
+        event.clientX - this.aimPointerStart.x,
+        event.clientY - this.aimPointerStart.y,
+      ) < 6) return;
       this.controller.setAim(
         this.renderer.screenToWorldX(event.clientX),
         this.renderer.screenToWorldY(event.clientY),
@@ -345,7 +360,7 @@ export class Game2D {
     });
     const finish = (event: PointerEvent): void => {
       if (this.state.phase !== 'playing') return;
-      if (this.draggingPointer === null) return;
+      if (this.draggingPointer !== event.pointerId) return;
       this.draggingPointer = null;
       if (this.controller.dragging) {
         const ok = this.controller.releaseLaunch();
@@ -364,14 +379,11 @@ export class Game2D {
       }
     };
     this.stage.addEventListener('pointerup', finish);
-    this.stage.addEventListener('pointercancel', (event) => {
-      this.draggingPointer = null;
-      try {
-        this.stage.releasePointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
-    });
+    const cancel = (event: PointerEvent): void => {
+      if (this.draggingPointer === event.pointerId) this.cancelAimPointer();
+    };
+    this.stage.addEventListener('pointercancel', cancel);
+    this.stage.addEventListener('lostpointercapture', cancel);
     window.addEventListener('keydown', (event) => {
       if (event.defaultPrevented) return;
       const target = event.target;

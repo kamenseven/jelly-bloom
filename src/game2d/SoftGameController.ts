@@ -11,7 +11,7 @@ import {
   type SoftBodyTuning,
 } from '../softbody/SoftBodyConfig';
 import { SoftBodyWorld } from '../softbody/SoftBodyWorld';
-import type { SoftGameRenderer } from './SoftGameRenderer';
+import type { AimState, SupplyBallView, SoftGameRenderer } from './SoftGameRenderer';
 
 export interface SoftControllerDeps {
   renderer: SoftGameRenderer;
@@ -24,6 +24,7 @@ export interface SoftControllerDeps {
 
 const SPAWN_VALUES = [2, 2, 2, 2, 4, 4, 4, 8, 8, 16];
 const GAME_RADIUS_SCALE = 0.85;
+const SUPPLY_X = [-1.65, -0.55, 0.55, 1.65];
 const CHAIN_WINDOW = 0.75;
 const MERGE_READY_DELAY = 0.12;
 
@@ -32,12 +33,10 @@ export class SoftGameController {
   tuning: SoftBodyTuning;
   currentLevel: JellyLevel;
   nextLevel: JellyLevel;
-  supply: Array<JellyLevel | null> = [];
+  private supply: Array<SoftBody | null> = [];
   selectedSlot = -1;
   aimX = 0;
   aimY = 0;
-  aimVX = 0;
-  aimVY = 0;
   dragging = false;
   danger = 0;
   merges = 0;
@@ -54,6 +53,9 @@ export class SoftGameController {
   private active = false;
   private refillAt = [0, 0, 0, 0];
   private bumperWarned = false;
+  private entrySide: 'left' | 'right' = 'left';
+  private nextEntryAt = 0;
+  private readonly floatingAcceleration = { x: 0, y: 0 };
 
   constructor(deps: SoftControllerDeps) {
     this.deps = deps;
@@ -66,6 +68,7 @@ export class SoftGameController {
       },
       this.tuning,
     );
+    this.world.bodyAcceleration = (body) => this.supplyAcceleration(body);
     this.currentLevel = getLevel(2);
     this.nextLevel = getLevel(2);
   }
@@ -82,21 +85,25 @@ export class SoftGameController {
     this.dropCooldown = 0;
     this.shakeCharges = 3;
     this.swapCharges = 3;
-    this.supply = Array.from({ length: WATER_GAME.supply.slots }, () => this.pickSpawn());
+    this.supply = Array.from({ length: WATER_GAME.supply.slots }, () => null);
     this.refillAt = [0, 0, 0, 0];
     this.selectedSlot = -1;
     this.aimX = 0;
     this.aimY = 1;
-    this.aimVX = 0;
-    this.aimVY = 0;
     this.dragging = false;
     this.danger = 0;
     this.bumperWarned = false;
     this.over = false;
     this.active = true;
     this.bodySequence = 0;
-    this.currentLevel = this.supply[0] ?? getLevel(2);
-    this.nextLevel = this.supply[1] ?? this.pickSpawn();
+    this.entrySide = 'left';
+    this.nextEntryAt = 0;
+    for (let i = 0; i < this.supply.length; i++) {
+      this.refillAt[i] = i * 0.18;
+    }
+    this.refillSupply();
+    this.currentLevel = this.supply[0]?.level ?? getLevel(2);
+    this.nextLevel = this.currentLevel;
     this.syncHud();
     this.deps.hud.setDanger(0);
     this.deps.hud.setInteractionEnabled(true);
@@ -125,11 +132,7 @@ export class SoftGameController {
     if (!this.active || this.over) return;
     this.time += dt;
     this.dropCooldown = Math.max(0, this.dropCooldown - dt);
-    for (let i = 0; i < this.supply.length; i++) {
-      if (this.supply[i] === null && this.time >= this.refillAt[i]) {
-        this.supply[i] = this.pickSpawn();
-      }
-    }
+    this.refillSupply();
     this.world.step(dt);
 
     for (let i = this.world.bodies.length - 1; i >= 0; i--) {
@@ -142,43 +145,73 @@ export class SoftGameController {
     this.deps.score.update(dt);
   }
 
-  supplyOrigin(index: number): { x: number; y: number } {
-    return { x: WATER_GAME.supply.xs[index] ?? 0, y: WATER_GAME.supply.y };
+  private makeBall(level: JellyLevel, x: number, y: number, vx: number, vy: number): SoftBody {
+    return new SoftBody({
+      id: ++this.bodySequence,
+      level, x, y, vx, vy,
+      radius: level.radius * GAME_RADIUS_SCALE,
+      nodeCount: this.tuning.nodes,
+    }, this.tuning);
+  }
+
+  private refillSupply(): void {
+    if (this.time < this.nextEntryAt) return;
+    const slot = this.supply.findIndex((body, i) => body === null && this.time >= this.refillAt[i]);
+    if (slot < 0) return;
+    const side = this.entrySide;
+    const direction = side === 'left' ? 1 : -1;
+    const wall = side === 'left' ? this.world.bounds.left : this.world.bounds.right;
+    const level = this.pickSpawn();
+    const radius = level.radius * GAME_RADIUS_SCALE;
+    const body = this.makeBall(level, wall - direction * (radius + 0.03),
+      0.82 + (slot % 2) * 0.13, direction * 3.6, slot % 2 ? -0.3 : 0.28);
+    this.supply[slot] = body;
+    this.world.addSideEntry(body, side);
+    this.entrySide = side === 'left' ? 'right' : 'left';
+    this.nextEntryAt = this.time + 0.23;
+  }
+
+  private supplyAcceleration(body: SoftBody): { x: number; y: number } | undefined {
+    const slot = this.supply.indexOf(body);
+    if (slot < 0) return undefined;
+    // A soft restoring force keeps the choices near the top. Collisions can
+    // displace them, and the incoming balls travel across the same physics space.
+    const phase = this.time * 2.2 + slot * Math.PI;
+    const x = SUPPLY_X[slot] + Math.sin(phase) * 0.19;
+    const y = 0.87 + Math.cos(phase) * 0.13;
+    this.floatingAcceleration.x = clamp((x - body.centerX) * 11 - body.centerVX * 2.9, -21, 21);
+    this.floatingAcceleration.y = clamp((y - body.centerY) * 21 - body.centerVY * 3.6, -17, 17);
+    return this.floatingAcceleration;
   }
 
   pickSupply(worldX: number, worldY: number): boolean {
     if (!this.active || this.over) return false;
+    let nearest = 0.49 ** 2;
+    let picked = -1;
     for (let i = 0; i < this.supply.length; i++) {
-      const level = this.supply[i];
-      if (!level) continue;
-      const origin = this.supplyOrigin(i);
-      const hitRadius = Math.max(0.5, level.radius * GAME_RADIUS_SCALE * 2.1);
-      const dx = worldX - origin.x;
-      const dy = worldY - origin.y;
-      if (dx * dx + dy * dy <= hitRadius * hitRadius) {
-        this.selectSlot(i);
-        return true;
-      }
+      const body = this.supply[i];
+      if (!body) continue;
+      const distance = (worldX - body.centerX) ** 2 + (worldY - body.centerY) ** 2;
+      if (distance >= nearest) continue;
+      nearest = distance;
+      picked = i;
     }
-    return false;
+    return picked >= 0 && this.selectSlot(picked);
   }
 
   selectSlot(index: number): boolean {
     if (!this.active || this.over) return false;
-    const level = this.supply[index];
-    if (!level) return false;
-    const origin = this.supplyOrigin(index);
+    const body = this.supply[index];
+    if (!body || body.left < this.world.bounds.left || body.right > this.world.bounds.right) return false;
     this.selectedSlot = index;
-    this.aimX = origin.x;
-    this.aimY = origin.y;
-    this.aimVX = 0;
-    this.aimVY = 0;
+    this.aimX = body.centerX;
+    this.aimY = body.centerY + 1.4;
     this.dragging = false;
     return true;
   }
 
   hasSelection(): boolean {
-    return this.selectedSlot >= 0 && this.supply[this.selectedSlot] !== null;
+    return Boolean(this.supply[this.selectedSlot]);
   }
 
   setAim(worldX: number, worldY: number, dragging = true): void {
@@ -186,56 +219,34 @@ export class SoftGameController {
     this.aimX = worldX;
     this.aimY = worldY;
     this.dragging = dragging;
-    const origin = this.supplyOrigin(this.selectedSlot);
-    let dx = worldX - origin.x;
-    let dy = worldY - origin.y;
-    if (dy < 0.18) dy = 0.18;
-    const dist = Math.hypot(dx, dy);
-    const speed = clamp(dist * 4.2, 5.5, 18);
-    this.aimVX = dist > 1e-5 ? (dx / dist) * speed : 0;
-    this.aimVY = dist > 1e-5 ? (dy / dist) * speed : 8;
+  }
+
+  private launchVelocity(body: SoftBody): { vx: number; vy: number } {
+    const dx = this.aimX - body.centerX;
+    const dy = Math.max(0.18, this.aimY - body.centerY);
+    const distance = Math.hypot(dx, dy);
+    const speed = clamp(distance * 3.7, 4.5, 15);
+    return { vx: dx * speed / distance, vy: dy * speed / distance };
   }
 
   releaseLaunch(): boolean {
-    if (!this.active || this.over || this.dropCooldown > 0 || !this.hasSelection()) return false;
     const slot = this.selectedSlot;
-    const level = this.supply[slot];
-    if (!level) return false;
-    const origin = this.supplyOrigin(slot);
-    if (Math.hypot(this.aimX - origin.x, this.aimY - origin.y) < 0.22) {
-      this.dragging = false;
+    const body = this.supply[slot];
+    this.dragging = false;
+    if (!this.active || this.over || this.dropCooldown > 0 || !body) return false;
+    if (this.world.bodies.length - this.supply.filter(Boolean).length >= WATER_GAME.gameplay.maxBodies) {
+      this.deps.hud.showToast('场内水球较多，合成后可以继续发射');
       return false;
     }
-    if (this.world.bodies.length >= WATER_GAME.gameplay.maxBodies) {
-      this.triggerGameOver();
-      return false;
-    }
-    const body = new SoftBody(
-      {
-        id: ++this.bodySequence,
-        level,
-        x: origin.x,
-        y: origin.y,
-        radius: level.radius * GAME_RADIUS_SCALE,
-        nodeCount: this.tuning.nodes,
-        vx: this.aimVX,
-        vy: this.aimVY,
-        seed: this.bodySequence * 5.37 + level.value * 0.23,
-      },
-      this.tuning,
-    );
-    body.popPhase = 1;
-    this.world.addBody(body);
+    const velocity = this.launchVelocity(body);
+    body.applyImpulse(velocity.vx - body.centerVX, velocity.vy - body.centerVY);
     this.supply[slot] = null;
     this.refillAt[slot] = this.time + WATER_GAME.supply.refillSeconds;
     this.selectedSlot = -1;
     this.dropCooldown = WATER_GAME.gameplay.dropCooldown;
-    this.dragging = false;
     this.deps.audio.drop();
     this.deps.haptics(7);
-    this.deps.renderer.spawnToolPulse(origin.x, origin.y, level.pale);
-    this.currentLevel = this.supply.find((item): item is JellyLevel => item !== null) ?? level;
-    this.nextLevel = this.currentLevel;
+    this.deps.renderer.spawnToolPulse(body.centerX, body.centerY, body.level.pale);
     return true;
   }
 
@@ -260,7 +271,12 @@ export class SoftGameController {
   useSwap(): boolean {
     if (!this.active || this.over || this.swapCharges <= 0) return false;
     this.swapCharges--;
-    this.supply = this.supply.map(() => this.pickSpawn());
+    for (let i = 0; i < this.supply.length; i++) {
+      const body = this.supply[i];
+      if (body) this.world.removeBody(body);
+      this.supply[i] = null;
+      this.refillAt[i] = this.time + i * 0.18;
+    }
     this.selectedSlot = -1;
     this.deps.hud.setToolCharges(this.shakeCharges, this.swapCharges);
     this.deps.audio.toolSwap();
@@ -270,7 +286,7 @@ export class SoftGameController {
   }
 
   get current(): JellyLevel {
-    return this.supply[this.selectedSlot] ?? this.currentLevel;
+    return this.supply[this.selectedSlot]?.level ?? this.supply.find((body) => body !== null)?.level ?? this.currentLevel;
   }
 
   get toolCharges(): { shake: number; swap: number } {
@@ -285,33 +301,11 @@ export class SoftGameController {
     return this.over;
   }
 
-  getAimState(): {
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    level: JellyLevel;
-    radius: number;
-    dragging: boolean;
-    visible: boolean;
-    selectedSlot: number;
-    supply: Array<{
-      index: number;
-      level: JellyLevel | null;
-      x: number;
-      y: number;
-      radius: number;
-      selected: boolean;
-    }>;
-  } {
-    const level = this.current;
+  getAimState(): AimState {
+    const body = this.supply[this.selectedSlot];
+    const velocity = body && this.dragging ? this.launchVelocity(body) : { vx: 0, vy: 0 };
     return {
-      x: this.aimX,
-      y: this.aimY,
-      vx: this.aimVX,
-      vy: this.aimVY,
-      level,
-      radius: level.radius * GAME_RADIUS_SCALE,
+      x: this.aimX, y: this.aimY, ...velocity,
       dragging: this.dragging,
       visible: this.active && !this.over,
       selectedSlot: this.selectedSlot,
@@ -319,26 +313,16 @@ export class SoftGameController {
     };
   }
 
-  getSupplyState(): Array<{
-    index: number;
-    level: JellyLevel | null;
-    x: number;
-    y: number;
-    radius: number;
-    selected: boolean;
-  }> {
-    return Array.from({ length: WATER_GAME.supply.slots }, (_, index) => {
-      const level = this.supply[index] ?? null;
-      const origin = this.supplyOrigin(index);
-      return {
-        index,
-        level,
-        x: origin.x,
-        y: origin.y,
-        radius: (level?.radius ?? getLevel(2).radius) * GAME_RADIUS_SCALE,
-        selected: index === this.selectedSlot,
-      };
-    });
+  getSupplyState(): SupplyBallView[] {
+    return this.supply.map((body, index) => ({
+      index,
+      id: body?.id,
+      level: body?.level ?? null,
+      x: body?.centerX ?? SUPPLY_X[index],
+      y: body?.centerY ?? 0.87,
+      radius: body?.radius ?? 0,
+      selected: index === this.selectedSlot,
+    }));
   }
 
   private resolveMerges(): void {
@@ -353,6 +337,7 @@ export class SoftGameController {
         const b = bodies[j];
         if (consumed.has(b) || b.merging) continue;
         if (a.level.value !== b.level.value) continue;
+        if (this.supply.includes(a) !== this.supply.includes(b)) continue;
         const dx = a.centerX - b.centerX;
         const dy = a.centerY - b.centerY;
         const touching =
@@ -363,6 +348,7 @@ export class SoftGameController {
         consumed.add(a);
         consumed.add(b);
         candidates.push([a, b]);
+        break;
       }
     }
     if (candidates.length === 0) return;
@@ -372,9 +358,18 @@ export class SoftGameController {
       const midY = (a.centerY + b.centerY) * 0.5;
       const newValue = Math.min(LEVELS[LEVELS.length - 1].value, a.level.value * 2);
       const newLevel = getLevel(newValue);
+      const slotA = this.supply.indexOf(a);
+      const slotB = this.supply.indexOf(b);
+      const floating = slotA >= 0 && slotB >= 0;
+      const keptSlot = this.selectedSlot === slotB ? slotB : slotA;
+      if (floating) {
+        this.supply[slotA] = this.supply[slotB] = null;
+        this.refillAt[slotA] = this.refillAt[slotB] = this.time + WATER_GAME.supply.refillSeconds;
+      }
       this.world.removeBody(a);
       this.world.removeBody(b);
       if (newValue === a.level.value) {
+        if (floating && this.selectedSlot === keptSlot) this.selectedSlot = -1;
         // Already at the maximum tier (2048 x 2048): release the water instead
         // of spawning an invalid body.
         this.merges++;
@@ -393,13 +388,14 @@ export class SoftGameController {
           radius: newLevel.radius * GAME_RADIUS_SCALE,
           nodeCount: this.tuning.nodes,
           vx: (a.centerVX + b.centerVX) * 0.22,
-          vy: -0.35,
+          vy: floating ? (a.centerVY + b.centerVY) * 0.35 : -0.35,
           seed: this.bodySequence * 7.73 + newLevel.value * 0.31,
         },
         this.tuning,
       );
-      body.popPhase = 0;
+      body.popPhase = 1;
       body.readyAt = this.time + MERGE_READY_DELAY;
+      if (floating) this.supply[keptSlot] = body;
       this.world.addBody(body);
       this.merges++;
       const screen = this.deps.renderer.worldToScreen(midX, midY);
@@ -442,7 +438,7 @@ export class SoftGameController {
       this.bumperWarned = false;
     }
     if (left >= 0.999 && right >= 0.999) this.triggerGameOver();
-    if (this.world.bodies.length > WATER_GAME.gameplay.maxBodies) this.triggerGameOver();
+
   }
 
   private triggerGameOver(): void {

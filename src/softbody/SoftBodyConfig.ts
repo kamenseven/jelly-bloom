@@ -13,7 +13,7 @@ export interface SoftBodyTuning {
   stretchCompliance: number;
   bendingCompliance: number;
   areaCompliance: number;
-  /** Light global drag; the liquid slosh must remain visible. */
+  /** Air drag per reference 120 Hz substep. */
   airDamping: number;
   wallDamping: number;
   contactDamping: number;
@@ -30,7 +30,7 @@ export interface SoftBodyTuning {
   liquidMaxOffset: number;
   /** The small permanent downward pool inside a resting balloon. */
   liquidSag: number;
-  /** Uniform outward film tension. The area constraint turns this into pressure. */
+  /** Uniform outward pressure per unit membrane length. */
   pressureAccel: number;
 }
 
@@ -39,15 +39,13 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   fixedStep: 1 / 60,
   substeps: 2,
   iterations: 6,
-  gravity: 13.5,
+  gravity: 11.5,
   stretchCompliance: 2.4e-5,
-  bendingCompliance: 5e-5,
+  bendingCompliance: 4.5e-4,
   areaCompliance: 6e-7,
-  airDamping: 0.0035,
+  airDamping: 0.009,
   wallDamping: 0.16,
-  // Normal contact losses only. Damping tangential velocity asymmetrically
-  // makes a free balloon "walk" sideways across the floor.
-  contactDamping: 0.1,
+  contactDamping: 0.23,
   floorFriction: 0,
   maxNodeSpeed: 30,
   wallMargin: 0.012,
@@ -55,8 +53,8 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   selfCollisionDistance: 0.024,
   liquidStiffness: 48,
   liquidDamping: 4.4,
-  liquidInertiaGain: 0.62,
-  liquidShapeGain: 0.84,
+  liquidInertiaGain: 0.4,
+  liquidShapeGain: 0.45,
   liquidMaxOffset: 0.18,
   liquidSag: 0.028,
   pressureAccel: 3.1,

@@ -55,6 +55,14 @@ export class SoftBodyWorld {
     right: { side: 'right', y: 3.05, radius: 0.58, progress: 0, enabled: false },
   };
   private bumperHitBodies = new Set<number>();
+  /** Optional per-substep game forces. The lab leaves this unset. */
+  bodyAcceleration?: (body: SoftBody) => { x: number; y: number } | undefined;
+  private sideEntries = new Map<SoftBody, 'left' | 'right'>();
+
+  addSideEntry(body: SoftBody, side: 'left' | 'right'): void {
+    this.sideEntries.set(body, side);
+    this.addBody(body);
+  }
   readonly stats: SoftWorldStats = {
     stepMs: 0,
     detectMs: 0,
@@ -94,6 +102,7 @@ export class SoftBodyWorld {
   }
 
   removeBody(body: SoftBody): void {
+    this.sideEntries.delete(body);
     const index = this.bodies.indexOf(body);
     if (index >= 0) this.bodies.splice(index, 1);
     this.touchingPairs.clear();
@@ -101,6 +110,7 @@ export class SoftBodyWorld {
 
   clear(): void {
     this.bodies.length = 0;
+    this.sideEntries.clear();
     this.touchingPairs.clear();
     this.contactCount = 0;
     this.stats.contacts = 0;
@@ -154,7 +164,14 @@ export class SoftBodyWorld {
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         body.touched = false;
-        body.beginStep(subDt, this.tuning);
+        const entry = this.sideEntries.get(body);
+        const margin = this.tuning.wallMargin;
+        if ((entry === 'left' && body.left >= this.bounds.left + margin) ||
+            (entry === 'right' && body.right <= this.bounds.right - margin)) {
+          this.sideEntries.delete(body);
+        }
+        const acceleration = this.bodyAcceleration?.(body);
+        body.beginStep(subDt, this.tuning, acceleration?.x, acceleration?.y);
       }
 
       const detectStart = performance.now();
@@ -343,11 +360,11 @@ export class SoftBodyWorld {
         let pen = 0;
         let side = false;
         let floorTouch = false;
-        if (body.px[i] < left + margin) {
+        if (this.sideEntries.get(body) !== 'left' && body.px[i] < left + margin) {
           pen = left + margin - body.px[i];
           body.px[i] = left + margin;
           side = true;
-        } else if (body.px[i] > right - margin) {
+        } else if (this.sideEntries.get(body) !== 'right' && body.px[i] > right - margin) {
           pen = body.px[i] - (right - margin);
           body.px[i] = right - margin;
           side = true;
@@ -404,8 +421,8 @@ export class SoftBodyWorld {
       if (body.merging) continue;
       for (let i = 0; i < body.n; i++) {
         let pen = 0;
-        if (body.px[i] < left + wallMargin) pen = left + wallMargin - body.px[i];
-        else if (body.px[i] > right - wallMargin) pen = body.px[i] - (right - wallMargin);
+        if (this.sideEntries.get(body) !== 'left' && body.px[i] < left + wallMargin) pen = left + wallMargin - body.px[i];
+        else if (this.sideEntries.get(body) !== 'right' && body.px[i] > right - wallMargin) pen = body.px[i] - (right - wallMargin);
         if (body.py[i] > floor - wallMargin) {
           const floorPen = body.py[i] - (floor - wallMargin);
           if (floorPen > pen) pen = floorPen;

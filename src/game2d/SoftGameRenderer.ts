@@ -1,6 +1,6 @@
 import type { JellyLevel } from '../config/levels';
 import type { SoftBody } from '../softbody/SoftBody';
-import { drawWaterBalloon, drawWaterBlob } from '../softbody/WaterVisuals';
+import { drawWaterBalloon, traceWaterPath } from '../softbody/WaterVisuals';
 import type { SoftBodyWorld } from '../softbody/SoftBodyWorld';
 import { rgba } from '../utils/colors';
 
@@ -39,6 +39,7 @@ interface Flash {
 
 export interface SupplyBallView {
   index: number;
+  id?: number;
   level: JellyLevel | null;
   x: number;
   y: number;
@@ -52,8 +53,6 @@ export interface AimState {
   y: number;
   vx: number;
   vy: number;
-  level: JellyLevel;
-  radius: number;
   dragging: boolean;
   selectedSlot: number;
   supply: SupplyBallView[];
@@ -162,7 +161,7 @@ export class SoftGameRenderer {
 
     this.setWorldTransform();
     this.drawBumpers(ctx, world);
-    this.drawAimLine(ctx, aim, time);
+    this.drawAimLine(ctx, world, aim, time);
 
     const bodies = world.bodies;
     for (let i = 0; i < bodies.length; i++) {
@@ -170,7 +169,16 @@ export class SoftGameRenderer {
     }
     this.drawEffects(ctx);
     this.drawFrontGlass(ctx, time, danger);
-    this.drawSupplyRow(ctx, aim, time);
+    const selectedId = aim.supply[aim.selectedSlot]?.id;
+    const selected = bodies.find((body) => body.id === selectedId);
+    if (aim.visible && selected) {
+      ctx.save();
+      traceWaterPath(ctx, selected);
+      ctx.lineWidth = 0.034;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   spawnMerge(x: number, y: number, level: JellyLevel, chain: number): void {
@@ -528,6 +536,7 @@ export class SoftGameRenderer {
 
   private drawAimLine(
     ctx: CanvasRenderingContext2D,
+    world: SoftBodyWorld,
     aim: AimState,
     time: number,
   ): void {
@@ -539,7 +548,7 @@ export class SoftGameRenderer {
     const vx = aim.vx;
     const vy = aim.vy;
     if (Math.abs(vx) + Math.abs(vy) < 0.1) return;
-    const gravity = 13.5;
+    const gravity = world.tuning.gravity;
     ctx.save();
     ctx.beginPath();
     let started = false;
@@ -547,7 +556,7 @@ export class SoftGameRenderer {
       const t = (i / 34) * 2.1;
       const x = originX + vx * t;
       const y = originY + vy * t + 0.5 * gravity * t * t;
-      if (y > 7.18 || x < -2.52 || x > 2.52) break;
+      if (y > world.bounds.floor - selected.radius || x < world.bounds.left + selected.radius || x > world.bounds.right - selected.radius) break;
       if (!started) {
         ctx.moveTo(x, y);
         started = true;
@@ -563,67 +572,6 @@ export class SoftGameRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    ctx.restore();
-  }
-
-  private drawSupplyRow(
-    ctx: CanvasRenderingContext2D,
-    aim: AimState,
-    time: number,
-  ): void {
-    for (const slot of aim.supply) {
-      if (!slot.level) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.24)';
-        ctx.lineWidth = 0.012;
-        ctx.setLineDash([0.06, 0.07]);
-        ctx.beginPath();
-        ctx.arc(slot.x, slot.y, 0.19, 0, TAU);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        continue;
-      }
-      drawWaterBlob(ctx, slot.level, slot.x, slot.y, slot.radius, {
-        selected: slot.selected,
-        squash: 0.96 + Math.sin(time * 2.2 + slot.index) * 0.025,
-      });
-    }
-  }
-
-  private drawAimGhost(ctx: CanvasRenderingContext2D, aim: AimState, time: number): void {
-    if (!aim.visible) return;
-    const x = aim.x;
-    const y = -0.68 + Math.sin(time * 2.1) * 0.022;
-    const r = aim.radius;
-    const level = aim.level;
-    const bob = 0.97 + Math.sin(time * 2.7) * 0.015;
-    ctx.save();
-    ctx.globalAlpha = aim.dragging ? 0.9 : 0.68;
-    const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
-    g.addColorStop(0, rgba(level.pale, 0.64));
-    g.addColorStop(0.45, rgba(level.color, 0.72));
-    g.addColorStop(1, rgba(level.deep, 0.66));
-    ctx.fillStyle = g;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 0.014;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * bob, 0, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    const glint = ctx.createRadialGradient(x - r * 0.34, y - r * 0.4, 0, x - r * 0.34, y - r * 0.4, r * 0.45);
-    glint.addColorStop(0, 'rgba(255,255,255,0.8)');
-    glint.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = glint;
-    ctx.beginPath();
-    ctx.ellipse(x - r * 0.34, y - r * 0.4, r * 0.3, r * 0.13, -0.5, 0, TAU);
-    ctx.fill();
-    ctx.font = `600 ${r * 0.94}px "Fredoka", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = r * 0.12;
-    ctx.strokeStyle = rgba(level.deep, 0.6);
-    ctx.strokeText(String(level.value), x, y + r * 0.03);
-    ctx.fillStyle = '#fffafb';
-    ctx.fillText(String(level.value), x, y + r * 0.03);
     ctx.restore();
   }
 
