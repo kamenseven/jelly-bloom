@@ -3337,3 +3337,13 @@ svg {
   color: var(--ink);
   margin-bottom: 6px;
 }
+
+/* Launch-mode layout: four supply balloons live above the jar. */
+.queue {
+  display: none !important;
+}
+.dock-inner {
+  justify-content: center;
+}
+/* launch-mode-queue-hide */
+

@@ -8,6 +8,14 @@ export interface ContainerBounds {
   floor: number;
 }
 
+export interface BumperState {
+  side: 'left' | 'right';
+  y: number;
+  radius: number;
+  progress: number;
+  enabled: boolean;
+}
+
 export interface SoftWorldStats {
   stepMs: number;
   detectMs: number;
@@ -42,6 +50,11 @@ export class SoftBodyWorld {
   bounds: ContainerBounds;
   bodies: SoftBody[] = [];
   touchingPairs = new Set<number>();
+  readonly bumpers: { left: BumperState; right: BumperState } = {
+    left: { side: 'left', y: 3.05, radius: 0.58, progress: 0, enabled: false },
+    right: { side: 'right', y: 3.05, radius: 0.58, progress: 0, enabled: false },
+  };
+  private bumperHitBodies = new Set<number>();
   readonly stats: SoftWorldStats = {
     stepMs: 0,
     detectMs: 0,
@@ -93,6 +106,22 @@ export class SoftBodyWorld {
     this.stats.contacts = 0;
   }
 
+  enableBumpers(y: number, radius: number): void {
+    this.bumpers.left.enabled = true;
+    this.bumpers.right.enabled = true;
+    this.bumpers.left.y = y;
+    this.bumpers.right.y = y;
+    this.bumpers.left.radius = radius;
+    this.bumpers.right.radius = radius;
+    this.resetBumpers();
+  }
+
+  resetBumpers(): void {
+    this.bumpers.left.progress = 0;
+    this.bumpers.right.progress = 0;
+    this.bumperHitBodies.clear();
+  }
+
   pairKey(a: SoftBody, b: SoftBody): number {
     return a.id < b.id ? a.id * this.pairBase + b.id : b.id * this.pairBase + a.id;
   }
@@ -121,6 +150,7 @@ export class SoftBodyWorld {
     let totalContacts = 0;
 
     for (let sub = 0; sub < substeps; sub++) {
+      this.bumperHitBodies.clear();
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         body.touched = false;
@@ -157,6 +187,7 @@ export class SoftBodyWorld {
 
         const before = this.stepPenetration;
         this.solveBodyContacts();
+        this.solveBumpers();
         bodyContacts += 0; // contacts counted once below
         if (iter === 0 && this.tuning.substeps === 1) {
           this.stats.bodyContacts = Math.max(this.stats.bodyContacts, this.stepPenetration > before ? 1 : 0);
@@ -403,6 +434,42 @@ export class SoftBodyWorld {
       if (pen > maxPen) maxPen = pen;
     }
     this.stepPenetration = Math.max(0, maxPen);
+  }
+
+  private solveBumpers(): void {
+    const sides: BumperState[] = [this.bumpers.left, this.bumpers.right];
+    for (let s = 0; s < 2; s++) {
+      const bumper = sides[s];
+      if (!bumper.enabled || bumper.progress >= 1) continue;
+      const centerX =
+        bumper.side === 'left'
+          ? this.bounds.left - bumper.progress * bumper.radius
+          : this.bounds.right + bumper.progress * bumper.radius;
+      const reach = bumper.radius + this.tuning.wallMargin;
+      for (let b = 0; b < this.bodies.length; b++) {
+        const body = this.bodies[b];
+        if (body.merging) continue;
+        for (let i = 0; i < body.n; i++) {
+          const dx = body.px[i] - centerX;
+          const dy = body.py[i] - bumper.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist >= reach || dist < 1e-8) continue;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          body.px[i] = centerX + nx * reach;
+          body.py[i] = bumper.y + ny * reach;
+          body.contactMask[i] = 1;
+          body.touched = true;
+          const inward = bumper.side === 'left' ? -body.vx[i] : body.vx[i];
+          if (inward > 1.2 && !this.bumperHitBodies.has(body.id)) {
+            this.bumperHitBodies.add(body.id);
+            // Input is intentionally cumulative: it takes several solid hits
+            // on one side to drive that bumper fully into the wall.
+            bumper.progress = Math.min(1, bumper.progress + 0.045 + inward * 0.003);
+          }
+        }
+      }
+    }
   }
 
   private solveBodyContacts(): void {

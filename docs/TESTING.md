@@ -20,24 +20,25 @@ The independent lab is served at `/lab.html` (production:
 Run at a 390 × 844 mobile-emulated viewport with real touch events:
 
 - start screen → play transition;
-- touch drag + release to drop; queue advances;
+- four floating supply balloons with selection highlight and refill;
+- touch drag produces the dotted parabolic preview and launches a soft body;
 - equal-level merge, score, chain banner, floating score, highest-water record;
-- shake and swap tools decrement and visibly respond;
-- pause → resume; restart from pause; home from game over;
-- forced game-over overlay with correct final score/best/level/merge count;
+- shake and reroll tools decrement and visibly respond;
+- real repeating impacts on each semicircular bumper accumulate compression;
+  with both bumpers fully retracted the game-over overlay opens;
+- pause/resume, restart from pause, home from game over;
 - no page scroll and no console errors in the flow test;
 - production build starts from the public static assets.
 
-The **game-over overlay** is exercised via the debug force hook because the
-normal danger-line path needs a long, high-tier pile. The danger logic itself
-only counts settled bodies and excludes fast-falling bodies.
+The bumper game-over path was additionally tested with real collision impulse
+sequences on both sides, not only a forced debug state.
 
 ## QA scripts
 
-- `tools/qa-game2d-flow.mjs` — start, real drops, tools, pause/restart, forced
-  game over, home, sound toggle.
-- `tools/qa-game2d.mjs` — visual capture and touch-drop flow.
-- `tools/qa-hero2d.mjs` — final screenshot capture of game and lab.
+- `tools/qa-final-launch.mjs` — final supply, aim, pile, bumper and game-over
+  screenshots.
+- `tools/qa-launch.mjs` — four-ball selection/launch and bumper transition.
+- `tools/qa-game2d-flow.mjs` — game flow, tools, pause/restart/home and sound.
 - `tools/lab-tests.mjs` — liquid peak and press measurements.
 - `tools/lab-perf2.mjs` — 5/10/20 stress benchmark.
 

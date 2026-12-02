@@ -112,7 +112,6 @@ export class Game2D {
     this.hud.resetScore();
     this.hud.setBestBaseline(this.score.bestScore);
     this.hud.setMaxLevel(getLevel(2));
-    this.hud.setQueue(this.controller.current, this.controller.nextLevel, false);
     this.hud.setToolCharges(3, 3);
     this.hud.setInteractionEnabled(true);
     this.hud.setDanger(0);
@@ -323,9 +322,12 @@ export class Game2D {
     this.stage.addEventListener('pointerdown', (event) => {
       if (this.state.phase !== 'playing') return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      const x = this.renderer.screenToWorldX(event.clientX);
+      const y = this.renderer.screenToWorldY(event.clientY);
+      const picked = this.controller.pickSupply(x, y);
+      if (!picked && !this.controller.hasSelection()) return;
       this.draggingPointer = event.pointerId;
       this.lastAimPointer = event.clientX;
-      this.controller.setAim(this.renderer.screenToWorldX(event.clientX), true);
       this.stage.setPointerCapture(event.pointerId);
       this.hud.setHintVisible(false);
       event.preventDefault();
@@ -333,19 +335,20 @@ export class Game2D {
     this.stage.addEventListener('pointermove', (event) => {
       if (this.state.phase !== 'playing') return;
       if (this.draggingPointer !== null && event.pointerId !== this.draggingPointer) return;
+      if (this.draggingPointer === null || !this.controller.hasSelection()) return;
       this.lastAimPointer = event.clientX;
       this.controller.setAim(
         this.renderer.screenToWorldX(event.clientX),
-        this.draggingPointer !== null,
+        this.renderer.screenToWorldY(event.clientY),
+        true,
       );
     });
     const finish = (event: PointerEvent): void => {
       if (this.state.phase !== 'playing') return;
       if (this.draggingPointer === null) return;
-      const wasDragging = this.draggingPointer !== null;
       this.draggingPointer = null;
-      if (wasDragging) {
-        const ok = this.controller.releaseDrop();
+      if (this.controller.dragging) {
+        const ok = this.controller.releaseLaunch();
         if (ok) {
           this.hud.setHintVisible(false);
           if (this.replayHintTimer) {
@@ -388,13 +391,19 @@ export class Game2D {
         return;
       }
       if (this.state.phase !== 'playing') return;
-      if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
-        const dir = event.code === 'ArrowLeft' ? -1 : 1;
-        const current = this.aimState().x;
-        this.controller.setAim(current + dir * 0.32, false);
+      if (event.code === 'Digit1' || event.code === 'Digit2' || event.code === 'Digit3' || event.code === 'Digit4') {
+        this.controller.selectSlot(Number(event.code.slice(-1)) - 1);
+        event.preventDefault();
+      } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'ArrowDown') {
+        if (!this.controller.hasSelection()) return;
+        const aim = this.aimState();
+        const dx = event.code === 'ArrowLeft' ? -0.32 : event.code === 'ArrowRight' ? 0.32 : 0;
+        const dy = event.code === 'ArrowDown' ? 0.32 : 0;
+        this.controller.setAim(aim.x + dx, aim.y + dy, true);
         event.preventDefault();
       } else if (event.code === 'Space') {
-        const ok = this.controller.releaseDrop();
+        if (!this.controller.hasSelection()) return;
+        const ok = this.controller.releaseLaunch();
         if (ok) this.hud.setHintVisible(false);
         event.preventDefault();
       }
@@ -441,8 +450,9 @@ export class Game2D {
         tools: game.controller.toolCharges,
       }),
       drop: (x = 0) => {
-        game.controller.setAim(x, false);
-        return game.controller.releaseDrop();
+        if (!game.controller.selectSlot(0)) return false;
+        game.controller.setAim(x, WATER_GAME.container.spawnY + 1.6, true);
+        return game.controller.releaseLaunch();
       },
       shake: () => game.controller.useShake(),
       swap: () => game.controller.useSwap(),

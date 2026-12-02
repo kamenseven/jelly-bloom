@@ -1,6 +1,6 @@
 import type { JellyLevel } from '../config/levels';
 import type { SoftBody } from '../softbody/SoftBody';
-import { drawWaterBalloon, traceWaterPath } from '../softbody/WaterVisuals';
+import { drawWaterBalloon, drawWaterBlob } from '../softbody/WaterVisuals';
 import type { SoftBodyWorld } from '../softbody/SoftBodyWorld';
 import { rgba } from '../utils/colors';
 
@@ -37,12 +37,26 @@ interface Flash {
   color: string;
 }
 
+export interface SupplyBallView {
+  index: number;
+  level: JellyLevel | null;
+  x: number;
+  y: number;
+  radius: number;
+  selected: boolean;
+}
+
 export interface AimState {
   visible: boolean;
   x: number;
+  y: number;
+  vx: number;
+  vy: number;
   level: JellyLevel;
   radius: number;
   dragging: boolean;
+  selectedSlot: number;
+  supply: SupplyBallView[];
 }
 
 /**
@@ -147,17 +161,16 @@ export class SoftGameRenderer {
     ctx.drawImage(this.bg, 0, 0, this.width, this.height);
 
     this.setWorldTransform();
-    this.drawDangerLine(ctx, danger, time);
-    this.drawAimLine(ctx, world, aim, time);
+    this.drawBumpers(ctx, world);
+    this.drawAimLine(ctx, aim, time);
 
     const bodies = world.bodies;
-    const lite = bodies.length > 14;
     for (let i = 0; i < bodies.length; i++) {
-      drawWaterBalloon(ctx, bodies[i], time, { lite });
+      drawWaterBalloon(ctx, bodies[i], time);
     }
     this.drawEffects(ctx);
-    this.drawAimGhost(ctx, aim, time);
     this.drawFrontGlass(ctx, time, danger);
+    this.drawSupplyRow(ctx, aim, time);
   }
 
   spawnMerge(x: number, y: number, level: JellyLevel, chain: number): void {
@@ -478,81 +491,102 @@ export class SoftGameRenderer {
     ctx.fillRect(left, top, 0.38, floor - top);
   }
 
-  private drawDangerLine(ctx: CanvasRenderingContext2D, danger: number, time: number): void {
-    const y = 4.55;
-    const alpha = 0.28 + Math.min(0.5, danger * 0.55);
+  private drawBumpers(ctx: CanvasRenderingContext2D, world: SoftBodyWorld): void {
+    const leftWall = world.bounds.left;
+    const rightWall = world.bounds.right;
     ctx.save();
-    ctx.setLineDash([0.09, 0.085]);
-    ctx.lineDashOffset = -time * 0.06;
-    ctx.strokeStyle = `rgba(255, 101, 135, ${alpha + Math.sin(time * 2.2) * 0.04})`;
-    ctx.lineWidth = 0.022;
     ctx.beginPath();
-    ctx.moveTo(-2.37, y);
-    ctx.lineTo(2.37, y);
-    ctx.stroke();
-    ctx.restore();
-    // Soft highlight above the line, visible on light glass.
-    const g = ctx.createLinearGradient(0, y - 0.08, 0, y + 0.08);
-    g.addColorStop(0, 'rgba(255,122,145,0)');
-    g.addColorStop(0.5, `rgba(255,122,145,${0.13 + danger * 0.1})`);
-    g.addColorStop(1, 'rgba(255,122,145,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(-2.37, y - 0.08, 4.74, 0.16);
-    ctx.save();
-    ctx.font = '600 0.105px "Fredoka", sans-serif';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'bottom';
-    ctx.fillStyle = `rgba(201, 89, 119, ${0.36 + danger * 0.3})`;
-    ctx.fillText('DANGER', 2.35, y - 0.1);
+    ctx.rect(leftWall, -0.2, rightWall - leftWall, 7.5);
+    ctx.clip();
+    for (const side of [world.bumpers.left, world.bumpers.right]) {
+      if (!side.enabled) continue;
+      const wall = side.side === 'left' ? leftWall : rightWall;
+      const centerX = side.side === 'left'
+        ? wall - side.progress * side.radius
+        : wall + side.progress * side.radius;
+      ctx.fillStyle = 'rgba(87, 92, 111, 0.94)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+      ctx.lineWidth = 0.028;
+      ctx.beginPath();
+      ctx.arc(centerX, side.y, side.radius, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.84)';
+      ctx.beginPath();
+      ctx.arc(wall, side.y, 0.045, 0, TAU);
+      ctx.fill();
+      const glow = ctx.createRadialGradient(wall, side.y, 0, wall, side.y, side.radius * 1.3);
+      glow.addColorStop(0, `rgba(255,255,255,${0.08 + side.progress * 0.12})`);
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(wall, side.y, side.radius * 1.3, 0, TAU);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
   private drawAimLine(
     ctx: CanvasRenderingContext2D,
-    world: SoftBodyWorld,
     aim: AimState,
     time: number,
   ): void {
-    if (!aim.visible) return;
-    const x = aim.x;
-    const landing = this.findLandingY(world.bodies, x);
-    const topY = -0.8;
-    const bottom = landing - 0.08;
-    if (bottom <= topY) return;
+    if (!aim.visible || aim.selectedSlot < 0) return;
+    const selected = aim.supply[aim.selectedSlot];
+    if (!selected || !selected.level) return;
+    const originX = selected.x;
+    const originY = selected.y;
+    const vx = aim.vx;
+    const vy = aim.vy;
+    if (Math.abs(vx) + Math.abs(vy) < 0.1) return;
+    const gravity = 13.5;
     ctx.save();
-    ctx.strokeStyle = aim.dragging ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.38)';
-    ctx.lineWidth = 0.012;
-    ctx.setLineDash([0.035, 0.12]);
-    ctx.lineDashOffset = -time * 0.24;
     ctx.beginPath();
-    ctx.moveTo(x, topY);
-    ctx.lineTo(x, bottom);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // Landing halo on the current pile height.
-    const pulse = 0.9 + Math.sin(time * 3.2) * 0.08;
-    const ring = ctx.createRadialGradient(x, bottom, 0, x, bottom, 0.58 * pulse);
-    ring.addColorStop(0, 'rgba(255,255,255,0.24)');
-    ring.addColorStop(0.6, 'rgba(255,255,255,0.08)');
-    ring.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = ring;
-    ctx.beginPath();
-    ctx.ellipse(x, bottom, 0.58 * pulse, 0.15 * pulse, 0, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineWidth = 0.018;
-    ctx.beginPath();
-    ctx.ellipse(x, bottom, 0.34, 0.085, 0, 0, TAU);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.62)';
-    for (let i = 0; i < 4; i++) {
-      const px = x + Math.cos(time * 0.7 + i * 1.8) * 0.23;
-      const py = bottom - 0.24 - (i % 2) * 0.12 + Math.sin(time + i) * 0.03;
-      ctx.beginPath();
-      ctx.arc(px, py, 0.021, 0, TAU);
-      ctx.fill();
+    let started = false;
+    for (let i = 0; i <= 34; i++) {
+      const t = (i / 34) * 2.1;
+      const x = originX + vx * t;
+      const y = originY + vy * t + 0.5 * gravity * t * t;
+      if (y > 7.18 || x < -2.52 || x > 2.52) break;
+      if (!started) {
+        ctx.moveTo(x, y);
+        started = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    if (started) {
+      ctx.strokeStyle = aim.dragging ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 0.019;
+      ctx.setLineDash([0.055, 0.095]);
+      ctx.lineDashOffset = -time * 0.4;
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
     ctx.restore();
+  }
+
+  private drawSupplyRow(
+    ctx: CanvasRenderingContext2D,
+    aim: AimState,
+    time: number,
+  ): void {
+    for (const slot of aim.supply) {
+      if (!slot.level) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+        ctx.lineWidth = 0.012;
+        ctx.setLineDash([0.06, 0.07]);
+        ctx.beginPath();
+        ctx.arc(slot.x, slot.y, 0.19, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        continue;
+      }
+      drawWaterBlob(ctx, slot.level, slot.x, slot.y, slot.radius, {
+        selected: slot.selected,
+        squash: 0.96 + Math.sin(time * 2.2 + slot.index) * 0.025,
+      });
+    }
   }
 
   private drawAimGhost(ctx: CanvasRenderingContext2D, aim: AimState, time: number): void {

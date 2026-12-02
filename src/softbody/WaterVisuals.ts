@@ -8,7 +8,7 @@ export interface WaterDrawOptions {
   alpha?: number;
   /** Visual scale multiplier around the smoothed centre. */
   scale?: number;
-  /** Drop expensive internal caustics on dense stress/pile frames. */
+  /** Kept for API compatibility; the flat film is already cheap. */
   lite?: boolean;
 }
 
@@ -35,48 +35,18 @@ export function traceWaterPath(ctx: CanvasRenderingContext2D, body: SoftBody): v
   ctx.closePath();
 }
 
-function createBodyGradient(
-  ctx: CanvasRenderingContext2D,
-  body: SoftBody,
-  level: JellyLevel,
-): CanvasGradient {
-  const { centerX: cx, centerY: cy, radius: r, liquidX, liquidY } = body;
-  if (level.special === 'rainbow') {
-    const conic = ctx.createConicGradient(-0.7, cx, cy);
-    conic.addColorStop(0, 'rgba(255, 143, 197, 0.9)');
-    conic.addColorStop(0.16, 'rgba(255, 225, 111, 0.9)');
-    conic.addColorStop(0.32, 'rgba(113, 239, 185, 0.9)');
-    conic.addColorStop(0.5, 'rgba(114, 213, 255, 0.9)');
-    conic.addColorStop(0.67, 'rgba(168, 139, 255, 0.9)');
-    conic.addColorStop(0.83, 'rgba(255, 183, 233, 0.9)');
-    conic.addColorStop(1, 'rgba(255, 143, 197, 0.9)');
-    return conic;
-  }
-  if (level.special === 'pearl' || level.special === 'cosmic') {
-    const g = ctx.createLinearGradient(cx - r, cy - r, cx + r * 0.7, cy + r);
-    g.addColorStop(0, 'rgba(255, 252, 247, 0.92)');
-    g.addColorStop(0.3, 'rgba(255, 218, 232, 0.88)');
-    g.addColorStop(0.6, 'rgba(211, 242, 255, 0.88)');
-    g.addColorStop(1, 'rgba(255, 228, 194, 0.9)');
-    return g;
-  }
-  const g = ctx.createLinearGradient(
-    cx - r * 0.6 + liquidX * 0.35,
-    cy - r * 0.9 + liquidY * 0.3,
-    cx + r * 0.75,
-    cy + r,
-  );
-  g.addColorStop(0, rgba(level.color, 0.84));
-  g.addColorStop(0.12, rgba(level.color, 0.95));
-  g.addColorStop(0.64, rgba(level.color, 0.98));
-  g.addColorStop(1, rgba(level.deep, 0.98));
-  return g;
+function physicalPop(body: SoftBody): number {
+  if (body.popPhase >= 1) return 1;
+  const t = Math.min(1, Math.max(0, body.popPhase));
+  return 0.32 + 0.68 * (1 + Math.sin(t * Math.PI * 1.2) * 0.13) * Math.min(1, t * 3.2);
 }
 
 /**
- * Draw one filled water balloon. The silhouette is always the simulation's
- * spline - no elliptical approximation. Highlights, internal liquid shift and
- * labels are clipped/anchored to that same deforming contour.
+ * A deliberately flat, high-contrast water balloon.
+ *
+ * The user's brief asked for a clear silhouette instead of layered concentric
+ * gradients, so the body is one solid colour with a dark membrane outline.
+ * Deformation still comes entirely from the live 28-node contour.
  */
 export function drawWaterBalloon(
   ctx: CanvasRenderingContext2D,
@@ -85,153 +55,118 @@ export function drawWaterBalloon(
   options: WaterDrawOptions = {},
 ): void {
   const level = body.level;
-  const alpha = options.alpha ?? 1;
   const scale = physicalPop(body) * (options.scale ?? 1);
   const cx = body.centerX;
   const cy = body.centerY;
+  const r = body.radius;
 
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha = options.alpha ?? 1;
   if (scale !== 1) {
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
     ctx.translate(-cx, -cy);
   }
 
-  const r = body.radius;
-  const lite = options.lite === true;
-  // A soft contact/ambient shadow underneath the membrane.
-  if (!lite) {
-    const shadow = ctx.createRadialGradient(cx, cy + r * 0.52, 0, cx, cy + r * 0.52, r * 1.02);
-    shadow.addColorStop(0, 'rgba(66, 42, 72, 0.18)');
-    shadow.addColorStop(0.6, 'rgba(66, 42, 72, 0.07)');
-    shadow.addColorStop(1, 'rgba(66, 42, 72, 0)');
-    ctx.fillStyle = shadow;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + r * 0.62, r * 0.94, r * 0.43, 0, 0, TAU);
-    ctx.fill();
-  }
-
-  // Transparent water body.
   traceWaterPath(ctx, body);
-  ctx.fillStyle = createBodyGradient(ctx, body, level);
+  ctx.fillStyle = rgba(level.color, 0.97);
   ctx.fill();
+
+  // A single soft top-left window reflection, clipped to the exact contour.
   ctx.save();
   traceWaterPath(ctx, body);
   ctx.clip();
-
-  if (!lite) {
-    // Cooler/darker lower water depth, following the deformed contour.
-    const depth = ctx.createLinearGradient(cx, cy - r * 0.3, cx, cy + r * 1.15);
-    depth.addColorStop(0, 'rgba(255,255,255,0)');
-    depth.addColorStop(0.58, rgba(level.deep, 0.04));
-    depth.addColorStop(1, rgba(level.deep, 0.23));
-    ctx.fillStyle = depth;
-    ctx.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
-
-    // Internal liquid lens: a warm, low-contrast core that trails the membrane.
-    const qx = body.liquidX / Math.max(0.001, r);
-    const qy = body.liquidY / Math.max(0.001, r);
-    const coreX = cx + body.liquidX * 1.5;
-    const coreY = cy + r * 0.13 + body.liquidY * 1.35;
-    const core = ctx.createRadialGradient(coreX, coreY, r * 0.05, coreX, coreY, r * 0.94);
-    core.addColorStop(0, rgba(level.glow, 0.2));
-    core.addColorStop(0.42, rgba(level.glow, 0.06));
-    core.addColorStop(1, rgba(level.color, 0));
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.ellipse(coreX, coreY, r * 0.86, r * 0.76, qx * 0.22, 0, TAU);
-    ctx.fill();
-
-    // A couple of refracted caustic strokes, displaced by the liquid velocity.
-    for (let i = 0; i < 2; i++) {
-      const phase = time * (0.16 + i * 0.03) + body.id * 2.7 + i * 2.1;
-      const bx = cx + Math.cos(phase) * r * (0.38 + i * 0.13) + body.liquidX * 1.2;
-      const by = cy + Math.sin(phase * 0.8) * r * (0.3 + i * 0.1) + body.liquidY * 1.1;
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.beginPath();
-      ctx.arc(bx, by, r * 0.06, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-      ctx.lineWidth = r * 0.012;
-      ctx.beginPath();
-      ctx.arc(bx, by, r * 0.1, 0, TAU);
-      ctx.stroke();
-    }
-
-    // Reflected cool light near the lower rim.
-    const bounce = ctx.createRadialGradient(cx + r * 0.12, cy + r * 0.75, 0, cx + r * 0.12, cy + r * 0.75, r * 0.4);
-    bounce.addColorStop(0, 'rgba(255,255,255,0.07)');
-    bounce.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = bounce;
-    ctx.fillRect(cx - r, cy + r * 0.35, r * 2, r * 0.85);
-  }
-
-  // Window reflection on the upper-left shoulder. Its clipping path is the
-  // live simulation, so it bends and dissipates with the membrane.
-  const glintX = cx - r * 0.4 + body.liquidX * 0.16;
-  const glintY = cy - r * 0.52 + body.liquidY * 0.12;
-  const glint = ctx.createRadialGradient(glintX, glintY, 0, glintX, glintY, r * 0.42);
-  glint.addColorStop(0, 'rgba(255,255,255,0.58)');
-  glint.addColorStop(0.28, 'rgba(255,255,255,0.2)');
-  glint.addColorStop(0.7, 'rgba(255,255,255,0.02)');
-  glint.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = glint;
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
   ctx.beginPath();
-  ctx.ellipse(glintX, glintY, r * 0.25, r * 0.1, -0.45, 0, TAU);
+  ctx.ellipse(
+    cx - r * 0.34,
+    cy - r * 0.48,
+    r * 0.25,
+    r * 0.105,
+    -0.5,
+    0,
+    TAU,
+  );
   ctx.fill();
-
-  ctx.fillStyle = 'rgba(255,255,255,0.62)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = Math.max(0.003, r * 0.012);
   ctx.beginPath();
-  ctx.arc(cx + r * 0.3, cy - r * 0.28, Math.max(0.02, r * 0.026), 0, TAU);
-  ctx.fill();
-
+  ctx.arc(cx - r * 0.34, cy - r * 0.48, r * 0.17, Math.PI * 0.95, Math.PI * 1.72);
+  ctx.stroke();
   ctx.restore();
 
-  // Wet membrane. A deep inner rim gives the thin film volume; the pale/white
-  // line on the lit shoulder is the only strong specular edge.
-  ctx.save();
+  // One crisp membrane boundary. No stacked highlight rings.
   traceWaterPath(ctx, body);
-  ctx.clip();
-  traceWaterPath(ctx, body);
-  ctx.lineWidth = Math.max(0.75, r * 0.13);
-  ctx.strokeStyle = rgba(level.deep, 0.34);
-  ctx.stroke();
-  ctx.restore();
-  traceWaterPath(ctx, body);
-  ctx.lineWidth = Math.max(0.5, r * 0.042);
-  ctx.strokeStyle = rgba(level.pale, 0.52);
-  ctx.stroke();
-  traceWaterPath(ctx, body);
-  ctx.lineWidth = Math.max(0.25, r * 0.015);
-  ctx.strokeStyle = 'rgba(255,255,255,0.72)';
-  ctx.stroke();
-
-  // A partial cool meniscus on the lit upper-left shoulder.
-  const rim = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  rim.addColorStop(0, 'rgba(255,255,255,0.95)');
-  rim.addColorStop(0.3, 'rgba(255,255,255,0.24)');
-  rim.addColorStop(0.62, 'rgba(255,255,255,0)');
-  traceWaterPath(ctx, body);
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = Math.max(0.4, r * 0.028);
+  ctx.strokeStyle = rgba(level.deep, 0.95);
+  ctx.lineWidth = Math.max(0.007, r * 0.035);
   ctx.stroke();
 
   if (options.showLabel !== false) {
     drawNumber(ctx, body, level, r, cx, cy);
   }
-
-  if (options.showDebug) {
-    drawDebug(ctx, body, r);
-  }
+  if (options.showDebug) drawDebug(ctx, body, r);
   ctx.restore();
+  void time;
 }
 
-function physicalPop(body: SoftBody): number {
-  if (body.popPhase >= 1) return 1;
-  const t = Math.min(1, Math.max(0, body.popPhase));
-  // A small elastic overshoot as the merged balloon appears.
-  return 0.32 + 0.68 * (1 + Math.sin(t * Math.PI * 1.2) * 0.13) * Math.min(1, t * 3.2);
+/** Static supply / ghost balloon with the same flat film language. */
+export function drawWaterBlob(
+  ctx: CanvasRenderingContext2D,
+  level: JellyLevel,
+  x: number,
+  y: number,
+  radius: number,
+  options: {
+    alpha?: number;
+    selected?: boolean;
+    label?: boolean;
+    squash?: number;
+  } = {},
+): void {
+  const squash = options.squash ?? 1;
+  ctx.save();
+  ctx.globalAlpha = options.alpha ?? 1;
+  ctx.translate(x, y);
+  ctx.scale(1, squash);
+
+  if (options.selected) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.lineWidth = Math.max(0.006, radius * 0.04);
+    ctx.setLineDash([radius * 0.18, radius * 0.1]);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.2, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.fillStyle = rgba(level.color, 0.98);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = rgba(level.deep, 0.95);
+  ctx.lineWidth = Math.max(0.007, radius * 0.035);
+  ctx.stroke();
+  // One tiny reflection, not a concentric ring.
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(-radius * 0.3, -radius * 0.43, radius * 0.2, radius * 0.08, -0.5, 0, TAU);
+  ctx.fill();
+
+  if (options.label !== false) {
+    const text = String(level.value);
+    const digits = text.length;
+    const size = radius * (digits <= 2 ? 0.96 : digits === 3 ? 0.78 : 0.6);
+    ctx.font = `600 ${size}px "Fredoka", "PingFang SC", "Microsoft YaHei", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = rgba(level.deep, 0.85);
+    ctx.lineWidth = Math.max(0.006, radius * 0.035);
+    ctx.strokeText(text, 0, radius * 0.03);
+    ctx.fillStyle = '#fffdfa';
+    ctx.fillText(text, 0, radius * 0.03);
+  }
+  ctx.restore();
 }
 
 function drawNumber(
@@ -244,27 +179,24 @@ function drawNumber(
 ): void {
   const text = String(level.value);
   const digits = text.length;
-  const size = r * (digits <= 2 ? 0.88 : digits === 3 ? 0.75 : 0.58);
+  const size = r * (digits <= 2 ? 0.88 : digits === 3 ? 0.72 : 0.58);
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `600 ${size}px "Fredoka", "PingFang SC", "Microsoft YaHei", sans-serif`;
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = rgba(level.deep, 0.78);
-  ctx.lineWidth = Math.max(0.05, r * 0.12);
+  ctx.strokeStyle = rgba(level.deep, 0.88);
+  ctx.lineWidth = Math.max(0.006, r * 0.035);
   ctx.strokeText(text, cx, cy + r * 0.03);
-  const fill = ctx.createLinearGradient(0, cy - size * 0.5, 0, cy + size * 0.5);
-  fill.addColorStop(0, '#fffdfa');
-  fill.addColorStop(1, rgba(level.pale, 0.92));
-  ctx.fillStyle = fill;
+  ctx.fillStyle = '#fffdf9';
   ctx.fillText(text, cx, cy + r * 0.03);
   ctx.restore();
 }
 
 function drawDebug(ctx: CanvasRenderingContext2D, body: SoftBody, r: number): void {
   ctx.save();
-  ctx.lineWidth = Math.max(0.25, r * 0.014);
-  ctx.strokeStyle = 'rgba(45,255,192,0.54)';
+  ctx.lineWidth = Math.max(0.003, r * 0.012);
+  ctx.strokeStyle = 'rgba(45,255,192,0.6)';
   for (let i = 0; i < body.n; i++) {
     const j = (i + 1) % body.n;
     ctx.beginPath();
@@ -273,21 +205,17 @@ function drawDebug(ctx: CanvasRenderingContext2D, body: SoftBody, r: number): vo
     ctx.stroke();
   }
   for (let i = 0; i < body.n; i++) {
-    ctx.fillStyle = i % 4 === 0 ? '#ff4e8d' : 'rgba(255,255,255,0.84)';
+    ctx.fillStyle = i % 4 === 0 ? '#ff4e8d' : 'rgba(255,255,255,0.85)';
     ctx.beginPath();
-    ctx.arc(body.px[i], body.py[i], Math.max(0.5, r * 0.025), 0, TAU);
+    ctx.arc(body.px[i], body.py[i], Math.max(0.35, r * 0.022), 0, TAU);
     ctx.fill();
   }
-  // liquid offset
   ctx.strokeStyle = 'rgba(255,217,122,0.9)';
-  ctx.lineWidth = Math.max(0.3, r * 0.026);
+  ctx.lineWidth = Math.max(0.004, r * 0.02);
   ctx.beginPath();
   ctx.moveTo(body.centerX, body.centerY);
   ctx.lineTo(body.centerX + body.liquidX * 2.1, body.centerY + body.liquidY * 2.1);
   ctx.stroke();
-  ctx.fillStyle = 'rgba(255,217,122,0.95)';
-  ctx.beginPath();
-  ctx.arc(body.centerX + body.liquidX * 2.1, body.centerY + body.liquidY * 2.1, Math.max(0.6, r * 0.04), 0, TAU);
-  ctx.fill();
   ctx.restore();
 }
+

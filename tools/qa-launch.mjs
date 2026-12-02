@@ -1,0 +1,36 @@
+import { chromium } from 'playwright-core';
+const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const browser = await chromium.launch({ executablePath: EDGE, headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const errors = [];
+page.on('pageerror', (e) => errors.push('ERR ' + e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push('CONSOLE ' + m.text()); });
+await page.goto('http://127.0.0.1:5188/', { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => !document.querySelector('#btnStart')?.disabled, { timeout: 60000 });
+await page.tap('#btnStart');
+await page.waitForTimeout(900);
+const supply = await page.evaluate(() => window.__JELLY_DEBUG__.controller.getSupplyState());
+console.log('SUPPLY', supply);
+const rect = await page.locator('#game-canvas').boundingBox();
+const origin = await page.evaluate((s) => window.__JELLY_DEBUG__.renderer.worldToScreen(s.x, s.y), supply[0]);
+await page.mouse.move(rect.x + origin.x, rect.y + origin.y);
+await page.mouse.down();
+await page.waitForTimeout(120);
+await page.screenshot({ path: 'qa-final2/launch-select.png' });
+await page.mouse.move(rect.x + rect.width * 0.33, rect.y + rect.height * 0.8, { steps: 12 });
+await page.waitForTimeout(150);
+await page.screenshot({ path: 'qa-final2/launch-aim.png' });
+await page.mouse.up();
+await page.waitForTimeout(1400);
+console.log('AFTER_LAUNCH', await page.evaluate(() => ({ state: window.__JELLY_DEBUG__.state(), supply: window.__JELLY_DEBUG__.controller.getSupplyState(), bumpers: window.__JELLY_DEBUG__.controller.bumperState })));
+await page.screenshot({ path: 'qa-final2/launch-after.png' });
+// Force both bumpers in and verify the real game-over path.
+await page.evaluate(() => {
+  window.__JELLY_DEBUG__.world.bumpers.left.progress = 1;
+  window.__JELLY_DEBUG__.world.bumpers.right.progress = 1;
+});
+await page.waitForTimeout(900);
+console.log('BUMPER_GAMEOVER', await page.evaluate(() => ({ phase: window.__JELLY_DEBUG__.state().phase, overlay: !!document.querySelector('#screenGameOver.is-open') })));
+await page.screenshot({ path: 'qa-final2/launch-gameover.png' });
+console.log('ERRORS', errors);
+await browser.close();

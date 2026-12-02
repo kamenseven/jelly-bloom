@@ -329,11 +329,11 @@ export class HUD {
     this.dangerMeter.classList.toggle('is-visible', clamped > 0.02);
     this.dangerFill.style.width = `${Math.min(100, clamped * 100)}%`;
     if (clamped > 0.55) {
-      this.dockCaption.textContent = '玻璃缸快满了，快合成更大的水球！';
+      this.dockCaption.textContent = '两侧挡板快被挤进去了，别再撞它们！';
     } else if (clamped > 0.22) {
-      this.dockCaption.textContent = '接近危险线了，注意投掷位置';
+      this.dockCaption.textContent = '半圆挡板正在被挤入侧壁';
     } else if (clamped <= 0.03 && this.interactionEnabled) {
-      this.dockCaption.textContent = '轻轻放下，让相同水球相遇';
+      this.dockCaption.textContent = '选一颗水球，拖动瞄准，松手发射';
     }
   }
 

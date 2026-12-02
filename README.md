@@ -1,18 +1,22 @@
 # JELLY BLOOM · 水球花园
 
 An original **2D water-balloon soft-body merge game** built for mobile browsers.
-The jar is a Canvas 2D stage; every balloon is a closed XPBD membrane filled with
-a low-dimensional liquid-inertia proxy.
+The arena is a Canvas 2D stage; every water balloon is a closed XPBD membrane
+filled with a low-dimensional liquid-inertia proxy. The launch loop is inspired
+by Slimee-style slingshot play: four selectable water balloons float above the
+arena, and the two side bumpers are the game-over pressure gauge.
 
 - **Play the game → <https://kamenseven.github.io/jelly-bloom/>**
 - **Open the SoftBody Lab → <https://kamenseven.github.io/jelly-bloom/lab.html>**
 - **Source → <https://github.com/kamenseven/jelly-bloom>**
 
-![Start screen](qa-final2/game-start.png)
+![Four selectable water balloons](qa-final2/final-supply.png)
 
-![Gameplay pile](qa-final2/game-pile.png)
+![Parabolic launch aiming](qa-final2/final-aim.png)
 
-![SoftBody Lab](qa-final2/lab-stack-hero.png)
+![Arena pile and side bumpers](qa-final2/final-pile.png)
+
+![SoftBody Lab](qa-final2/final-lab.png)
 
 ## Run it
 
@@ -34,9 +38,16 @@ browser capabilities the game needs.
 
 ## Controls
 
-- **Touch / mouse:** drag left or right to aim, release to drop.
-- **Keyboard:** `←` / `→` aim, `Space` drop, `P` or `Esc` pause/resume.
-- **Tools:** soft shake (3 charges) or swap the current/next balloon (3 charges).
+- **Touch / mouse:** pick one of the four floating balloons at the top, then
+  drag toward the launch direction. A dotted **parabola** previews the shot;
+  release to fire. A simple tap only selects.
+- **Keyboard:** `1`–`4` select a balloon, arrow keys adjust the shot, `Space`
+  fires, `P` or `Esc` pauses/resumes.
+- **Tools:** soft shake (3 charges) or reroll the floating supply balloons
+  (3 charges).
+- **Win/lose:** equal-tier balloons merge on contact. Every impact on a gray
+  side semicircle pushes it into the wall. When **both** bumpers are fully
+  compressed, the round ends.
 - **Lab:** press and drag on the canvas to squeeze a water balloon; scenario
   buttons 01–06 and the stress buttons 5/10/20 are below/next to the stage.
 
@@ -56,18 +67,27 @@ browser capabilities the game needs.
 - Node-edge contour collisions against the jar and other balloons, an edge
   spatial hash, a core safety guard, node/edge self-collision guards, contact
   damping and post-solve penetration metrics.
+- Side bumper contacts with cumulative compression, exposed in the stage and
+  used as the game-over condition.
 - Fixed-winding area solver plus last-resort numerical sanitisation; a folded
   frame cannot flip the solver into an explosion.
 
 ### The game
 
-- Drag aiming, landing preview, live ghost balloon and water film highlights.
+- **Four selectable supply balloons** at the top with automatic refill.
+- **Direct slingshot aim** with a live dotted parabolic trajectory, speed based
+  on drag distance; the launch is a real soft-body projectile under gravity.
+- **Active side bumpers:** gray semicircles at mid-wall are pushed into the
+  walls by real collision velocity; both fully compressed ends the round.
+- **Clear solid silhouettes:** one saturated fill, a crisp dark membrane line,
+  and a single small reflection. No concentric gloss rings, so contact is
+  immediately readable.
+- Smaller arena balloons and a clean top supply row layout.
 - Equal-tier merging with anti-double-merge locks, midpoint spawn, visual pop,
   chain multipliers, floating score and highest-water record.
-- All original game flow preserved: start, pause, settings, game over, restart,
+- All original flow preserved: start, pause, settings, game over, restart,
   home, persisted best score/tier, touch controls, tools, audio and haptics.
-- Complete 2D glass jar, danger line, merge droplets/rings/flashes, aim
-  trajectory and adaptive lite shading for dense piles.
+- Merge droplets/rings/flashes and a 2D glass jar.
 - Synthesized Web Audio SFX/music; no external audiovisual assets.
 
 ### The independent SoftBody Lab
@@ -112,7 +132,8 @@ tools/         Playwright QA and performance scripts
 
 Game logic and rendering are separate: `SoftBodyWorld` never imports Canvas or
 DOM, and the renderer only reads the live node arrays. `SoftGameController`
-bridges the preserved merge/scoring/danger rules to the new 2D world.
+bridges the preserved merge/scoring rules, four-ball launch loop and side
+bumper pressure into the new 2D world.
 
 ## Performance snapshot
 
@@ -135,6 +156,8 @@ this host. Full method, timings and caveats are in
 - Contact is node-edge plus a core rescue; it is not an exact edge-edge manifold.
   Very fast impacts still rely on 2 substeps and the core safeguard.
 - Self-collision is a lightweight crossing guard, not a full self-contact solver.
+- Bumper compression is a game rule layered on top of the soft-body contacts;
+  it accumulates per-body impact impulses rather than a rigid-body joint.
 - The merge abstraction follows the level size curve rather than conserving
   exact combined water volume between tiers.
 - The old 3D presentation and its Three.js/Rapier dependencies are gone; the

@@ -23,7 +23,7 @@ export interface SoftControllerDeps {
 }
 
 const SPAWN_VALUES = [2, 2, 2, 2, 4, 4, 4, 8, 8, 16];
-const GAME_RADIUS_SCALE = 1.28;
+const GAME_RADIUS_SCALE = 0.85;
 const CHAIN_WINDOW = 0.75;
 const MERGE_READY_DELAY = 0.12;
 
@@ -32,7 +32,12 @@ export class SoftGameController {
   tuning: SoftBodyTuning;
   currentLevel: JellyLevel;
   nextLevel: JellyLevel;
+  supply: Array<JellyLevel | null> = [];
+  selectedSlot = -1;
   aimX = 0;
+  aimY = 0;
+  aimVX = 0;
+  aimVY = 0;
   dragging = false;
   danger = 0;
   merges = 0;
@@ -45,10 +50,10 @@ export class SoftGameController {
   private swapCharges = 3;
   private chain = 0;
   private lastMergeAt = -10;
-  private dangerTimer = 0;
-  private warningCooldown = 0;
   private over = false;
   private active = false;
+  private refillAt = [0, 0, 0, 0];
+  private bumperWarned = false;
 
   constructor(deps: SoftControllerDeps) {
     this.deps = deps;
@@ -69,6 +74,7 @@ export class SoftGameController {
     this.world.clear();
     this.world.tuning = this.tuning;
     this.world.resetStats();
+    this.world.enableBumpers(WATER_GAME.bumpers.y, WATER_GAME.bumpers.radius);
     this.time = 0;
     this.merges = 0;
     this.chain = 0;
@@ -76,20 +82,32 @@ export class SoftGameController {
     this.dropCooldown = 0;
     this.shakeCharges = 3;
     this.swapCharges = 3;
+    this.supply = Array.from({ length: WATER_GAME.supply.slots }, () => this.pickSpawn());
+    this.refillAt = [0, 0, 0, 0];
+    this.selectedSlot = -1;
     this.aimX = 0;
+    this.aimY = 1;
+    this.aimVX = 0;
+    this.aimVY = 0;
     this.dragging = false;
     this.danger = 0;
-    this.dangerTimer = 0;
-    this.warningCooldown = 0;
+    this.bumperWarned = false;
     this.over = false;
     this.active = true;
     this.bodySequence = 0;
-    this.currentLevel = getLevel(2);
-    this.nextLevel = this.pickSpawn();
+    this.currentLevel = this.supply[0] ?? getLevel(2);
+    this.nextLevel = this.supply[1] ?? this.pickSpawn();
     this.syncHud();
     this.deps.hud.setDanger(0);
     this.deps.hud.setInteractionEnabled(true);
-    this.deps.hud.setCaption('拖动瞄准，松手投入玻璃缸');
+    this.deps.hud.setCaption('选一颗水球，拖动瞄准，松手发射');
+  }
+
+  get bumperState(): { left: number; right: number } {
+    return {
+      left: this.world.bumpers.left.progress,
+      right: this.world.bumpers.right.progress,
+    };
   }
 
   stop(): void {
@@ -107,7 +125,11 @@ export class SoftGameController {
     if (!this.active || this.over) return;
     this.time += dt;
     this.dropCooldown = Math.max(0, this.dropCooldown - dt);
-    this.warningCooldown = Math.max(0, this.warningCooldown - dt);
+    for (let i = 0; i < this.supply.length; i++) {
+      if (this.supply[i] === null && this.time >= this.refillAt[i]) {
+        this.supply[i] = this.pickSpawn();
+      }
+    }
     this.world.step(dt);
 
     for (let i = this.world.bodies.length - 1; i >= 0; i--) {
@@ -116,51 +138,104 @@ export class SoftGameController {
     }
 
     this.resolveMerges();
-    this.updateDanger(dt);
+    this.updateBumpers();
     this.deps.score.update(dt);
   }
 
-  /** Called by input with a world x. The caller controls release timing. */
-  setAim(worldX: number, dragging: boolean): void {
-    if (!this.active || this.over) return;
-    const half = WATER_GAME.container.innerWidth / 2;
-    const r = this.currentLevel.radius * GAME_RADIUS_SCALE;
-    this.aimX = clamp(worldX, -half + r + 0.06, half - r - 0.06);
-    this.dragging = dragging;
+  supplyOrigin(index: number): { x: number; y: number } {
+    return { x: WATER_GAME.supply.xs[index] ?? 0, y: WATER_GAME.supply.y };
   }
 
-  releaseDrop(): boolean {
-    if (!this.active || this.over || this.dropCooldown > 0) return false;
-    const max = WATER_GAME.gameplay.maxBodies;
-    if (this.world.bodies.length >= max) {
+  pickSupply(worldX: number, worldY: number): boolean {
+    if (!this.active || this.over) return false;
+    for (let i = 0; i < this.supply.length; i++) {
+      const level = this.supply[i];
+      if (!level) continue;
+      const origin = this.supplyOrigin(i);
+      const hitRadius = Math.max(0.5, level.radius * GAME_RADIUS_SCALE * 2.1);
+      const dx = worldX - origin.x;
+      const dy = worldY - origin.y;
+      if (dx * dx + dy * dy <= hitRadius * hitRadius) {
+        this.selectSlot(i);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  selectSlot(index: number): boolean {
+    if (!this.active || this.over) return false;
+    const level = this.supply[index];
+    if (!level) return false;
+    const origin = this.supplyOrigin(index);
+    this.selectedSlot = index;
+    this.aimX = origin.x;
+    this.aimY = origin.y;
+    this.aimVX = 0;
+    this.aimVY = 0;
+    this.dragging = false;
+    return true;
+  }
+
+  hasSelection(): boolean {
+    return this.selectedSlot >= 0 && this.supply[this.selectedSlot] !== null;
+  }
+
+  setAim(worldX: number, worldY: number, dragging = true): void {
+    if (!this.active || this.over || !this.hasSelection()) return;
+    this.aimX = worldX;
+    this.aimY = worldY;
+    this.dragging = dragging;
+    const origin = this.supplyOrigin(this.selectedSlot);
+    let dx = worldX - origin.x;
+    let dy = worldY - origin.y;
+    if (dy < 0.18) dy = 0.18;
+    const dist = Math.hypot(dx, dy);
+    const speed = clamp(dist * 4.2, 5.5, 18);
+    this.aimVX = dist > 1e-5 ? (dx / dist) * speed : 0;
+    this.aimVY = dist > 1e-5 ? (dy / dist) * speed : 8;
+  }
+
+  releaseLaunch(): boolean {
+    if (!this.active || this.over || this.dropCooldown > 0 || !this.hasSelection()) return false;
+    const slot = this.selectedSlot;
+    const level = this.supply[slot];
+    if (!level) return false;
+    const origin = this.supplyOrigin(slot);
+    if (Math.hypot(this.aimX - origin.x, this.aimY - origin.y) < 0.22) {
+      this.dragging = false;
+      return false;
+    }
+    if (this.world.bodies.length >= WATER_GAME.gameplay.maxBodies) {
       this.triggerGameOver();
       return false;
     }
-    const level = this.currentLevel;
     const body = new SoftBody(
       {
         id: ++this.bodySequence,
         level,
-        x: this.aimX,
-        y: WATER_GAME.container.spawnY,
+        x: origin.x,
+        y: origin.y,
         radius: level.radius * GAME_RADIUS_SCALE,
         nodeCount: this.tuning.nodes,
-        vx: 0,
-        vy: 0.2,
+        vx: this.aimVX,
+        vy: this.aimVY,
         seed: this.bodySequence * 5.37 + level.value * 0.23,
       },
       this.tuning,
     );
     body.popPhase = 1;
     this.world.addBody(body);
+    this.supply[slot] = null;
+    this.refillAt[slot] = this.time + WATER_GAME.supply.refillSeconds;
+    this.selectedSlot = -1;
     this.dropCooldown = WATER_GAME.gameplay.dropCooldown;
+    this.dragging = false;
     this.deps.audio.drop();
     this.deps.haptics(7);
-    this.currentLevel = this.nextLevel;
-    this.nextLevel = this.pickSpawn();
-    this.deps.hud.setQueue(this.currentLevel, this.nextLevel);
-    this.deps.renderer.spawnToolPulse(this.aimX, -0.35, level.pale);
-    this.dragging = false;
+    this.deps.renderer.spawnToolPulse(origin.x, origin.y, level.pale);
+    this.currentLevel = this.supply.find((item): item is JellyLevel => item !== null) ?? level;
+    this.nextLevel = this.currentLevel;
     return true;
   }
 
@@ -185,22 +260,17 @@ export class SoftGameController {
   useSwap(): boolean {
     if (!this.active || this.over || this.swapCharges <= 0) return false;
     this.swapCharges--;
-    const swap = this.currentLevel;
-    this.currentLevel = this.nextLevel;
-    this.nextLevel = swap;
+    this.supply = this.supply.map(() => this.pickSpawn());
+    this.selectedSlot = -1;
     this.deps.hud.setToolCharges(this.shakeCharges, this.swapCharges);
-    this.deps.hud.setQueue(this.currentLevel, this.nextLevel);
     this.deps.audio.toolSwap();
     this.deps.haptics(5);
+    this.deps.hud.showToast('换一批水球');
     return true;
   }
 
   get current(): JellyLevel {
-    return this.currentLevel;
-  }
-
-  get canDrop(): boolean {
-    return this.active && !this.over && this.dropCooldown <= 0;
+    return this.supply[this.selectedSlot] ?? this.currentLevel;
   }
 
   get toolCharges(): { shake: number; swap: number } {
@@ -215,14 +285,60 @@ export class SoftGameController {
     return this.over;
   }
 
-  getAimState(): { x: number; level: JellyLevel; radius: number; dragging: boolean; visible: boolean } {
+  getAimState(): {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    level: JellyLevel;
+    radius: number;
+    dragging: boolean;
+    visible: boolean;
+    selectedSlot: number;
+    supply: Array<{
+      index: number;
+      level: JellyLevel | null;
+      x: number;
+      y: number;
+      radius: number;
+      selected: boolean;
+    }>;
+  } {
+    const level = this.current;
     return {
       x: this.aimX,
-      level: this.currentLevel,
-      radius: this.currentLevel.radius * GAME_RADIUS_SCALE,
+      y: this.aimY,
+      vx: this.aimVX,
+      vy: this.aimVY,
+      level,
+      radius: level.radius * GAME_RADIUS_SCALE,
       dragging: this.dragging,
       visible: this.active && !this.over,
+      selectedSlot: this.selectedSlot,
+      supply: this.getSupplyState(),
     };
+  }
+
+  getSupplyState(): Array<{
+    index: number;
+    level: JellyLevel | null;
+    x: number;
+    y: number;
+    radius: number;
+    selected: boolean;
+  }> {
+    return Array.from({ length: WATER_GAME.supply.slots }, (_, index) => {
+      const level = this.supply[index] ?? null;
+      const origin = this.supplyOrigin(index);
+      return {
+        index,
+        level,
+        x: origin.x,
+        y: origin.y,
+        radius: (level?.radius ?? getLevel(2).radius) * GAME_RADIUS_SCALE,
+        selected: index === this.selectedSlot,
+      };
+    });
   }
 
   private resolveMerges(): void {
@@ -303,44 +419,30 @@ export class SoftGameController {
     this.deps.score.persist();
   }
 
-  private updateDanger(dt: number): void {
-    let highestTop = Infinity;
-    for (const body of this.world.bodies) {
-      if (body.merging) continue;
-      // Falling balloons cross the danger line on their way down; only a
-      // supported, settled body can actually pile above it. Falling bodies have
-      // a large downward velocity, which the danger check ignores.
-      if (body.age < 1.2) continue;
-      if (body.centerY < 0.35) continue;
-      if (body.centerVY > 2.6 || body.centerVY < -2.6) continue;
-      if (body.top < highestTop) highestTop = body.top;
+  private updateBumpers(): void {
+    const left = this.world.bumpers.left.progress;
+    const right = this.world.bumpers.right.progress;
+    const pressure = Math.max(left, right);
+    this.danger = pressure;
+    this.deps.hud.setDanger(pressure);
+    if (pressure > 0.72) {
+      this.deps.hud.setCaption('两侧快失守了，别再撞向半圆挡板！');
+    } else if (pressure > 0.28) {
+      this.deps.hud.setCaption('半圆挡板正在被挤入侧壁');
+    } else if (this.hasSelection()) {
+      this.deps.hud.setCaption('拖动方向，松手以抛物线发射');
+    } else {
+      this.deps.hud.setCaption('选一颗水球，拖动瞄准');
     }
-    if (!Number.isFinite(highestTop)) {
-      this.danger = Math.max(0, this.danger - dt * 2.4);
-      this.deps.hud.setDanger(this.danger);
-      return;
-    }
-    const line = WATER_GAME.container.dangerY;
-    const warning = WATER_GAME.container.warningY;
-    const severity = clamp((warning - highestTop) / (warning - line), 0, 1);
-    this.danger = severity;
-    this.deps.hud.setDanger(severity);
-
-    if (severity > 0.52 && this.warningCooldown <= 0) {
+    if (pressure > 0.55 && !this.bumperWarned) {
+      this.bumperWarned = true;
       this.deps.audio.warning();
       this.deps.hud.pulseDanger();
-      this.warningCooldown = 2.4;
+    } else if (pressure < 0.25) {
+      this.bumperWarned = false;
     }
-
-    if (highestTop < line) {
-      this.dangerTimer += dt;
-      if (this.dangerTimer > WATER_GAME.gameplay.dangerGrace) this.triggerGameOver();
-    } else {
-      this.dangerTimer = Math.max(0, this.dangerTimer - dt * 2.2);
-    }
-    if (this.world.bodies.length > WATER_GAME.gameplay.maxBodies) {
-      this.triggerGameOver();
-    }
+    if (left >= 0.999 && right >= 0.999) this.triggerGameOver();
+    if (this.world.bodies.length > WATER_GAME.gameplay.maxBodies) this.triggerGameOver();
   }
 
   private triggerGameOver(): void {

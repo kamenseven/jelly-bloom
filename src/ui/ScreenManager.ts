@@ -165,7 +165,7 @@ export class ScreenManager {
     this.newRecordBadge.hidden = !stats.isNewRecord;
     this.gameoverSub.textContent = stats.isNewRecord
       ? '漂亮！这是你新的最高分，水球们为你骄傲。'
-      : '再能装的水球，也有溢出来的时候。';
+      : '两侧半圆都被挤进壁里了，这次守得有点辛苦。';
     this.open(this.gameoverScreen);
   }
 

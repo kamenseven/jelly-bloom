@@ -193,14 +193,19 @@ model; normal contact remains contour based.
 
 `SoftGameController` owns the world and preserves the original loop:
 
-- Drag aim, release drop, 0.52 s cooldown.
-- Queue and weighted low-level spawn bag.
+- Four floating supply balloons with weighted low-level rolls and automatic
+  refill after each launch.
+- Tap/select one supply balloon, drag toward the target and release. The launch
+  velocity is mapped from drag direction and distance; the dotted preview is a
+  real gravity parabola.
 - Same-level contact merges; `readyAt` prevents same-step double merges.
 - Merged body spawns at the midpoint; the visual pop uses the new age.
 - Chain multiplier, floating score, best score/highest tier persistence.
-- Danger line counts only **settled** bodies; fast-falling balloons crossing the
-  line do not trigger game over.
-- Tools: shake applies node impulses; swap changes the queue.
+- **Two active side bumpers:** their semicircular colliders sit on the side
+  walls. A node hit with inward speed accumulates compression; both fully
+  retracted is the game-over condition. The old fill-line danger rule was
+  removed for this Slimee-inspired layout.
+- Tools: shake applies node impulses; swap rerolls the four supply balloons.
 - Tool charges, pause, restart, home and page-visibility pause are retained.
 
 The 2D camera maps world units to the stage with a uniform scale (`spline`
@@ -209,13 +214,13 @@ floor/glass and collisions are independent of CSS size).
 ## 7. Rendering
 
 - Closed Catmull-Rom path from the live nodes.
-- Tinted water base, clipped internal depth/liquid lens, caustic bubbles, wet
-  rim, upper-left film glint, irregular contour.
+- **Flat, high-contrast water bodies**: one saturated fill, a single crisp dark
+  membrane outline and one small top-left reflection. There are no concentric
+  gloss rings, making contact boundaries unambiguous.
 - Numbers are drawn with the live node centre and a deep outline.
-- The glass jar, base, danger line, aim ghost and trajectory are Canvas 2D.
+- The glass arena, two side bumpers, four supply balloons, dotted parabolic
+  trajectory and merge effects are Canvas 2D.
 - Merge droplets/rings/flashes are pooled.
-- A `lite` draw path removes expensive interior caustics when a stress pile
-  exceeds 12–14 bodies.
 
 ## 8. Validation
 
