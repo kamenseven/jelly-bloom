@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f7e9ff" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="JELLY BLOOM 水球花园 —— 一款基于 Canvas 2D 与 XPBD 软体的充水气球合成游戏。" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%25' cy='28%25' r='75%25'%3E%3Cstop offset='0' stop-color='%23fff4fb'/%3E%3Cstop offset='.45' stop-color='%23ff9dca'/%3E%3Cstop offset='1' stop-color='%23e85f9c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M32 5c13 0 24 10 24 25 0 15-9 28-24 28S8 45 8 30C8 15 19 5 32 5Z' fill='url(%23g)'/%3E%3Cellipse cx='24' cy='20' rx='8' ry='5' fill='%23fff' opacity='.7' transform='rotate(-25 24 20)'/%3E%3C/svg%3E"
+    />
+    <title>JELLY BLOOM · 水球花园</title>
+    <script type="module" crossorigin src="./assets/game-Do5nYSAx.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/WaterVisuals-CWoIGhup.js">
+    <link rel="stylesheet" crossorigin href="./assets/game-CcvsOrVD.css">
+  </head>
+  <body>
+    <div id="app" class="app">
+      <div class="ambient" aria-hidden="true">
+        <span class="ambient-glow ambient-glow-a"></span>
+        <span class="ambient-glow ambient-glow-b"></span>
+        <span class="ambient-glow ambient-glow-c"></span>
+        <span class="ambient-grain"></span>
+      </div>
+
+      <div class="boot-cover" id="bootCover" aria-hidden="true">
+        <span class="boot-blob"></span>
+        <span class="boot-title">JELLY BLOOM</span>
+        <span class="boot-text">正在给水球装满水…</span>
+      </div>
+
+      <div class="shell" id="shell">
+        <header class="hud" id="hud">
+          <div class="hud-top">
+            <div class="brand" aria-label="JELLY BLOOM 水球花园">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none">
+                  <path
+                    d="M24 5.5c10.7 0 17.7 7.8 17.7 18.1C41.7 35.1 34.2 42.5 24 42.5S6.3 35.1 6.3 23.6C6.3 13.3 13.3 5.5 24 5.5Z"
+                    fill="url(#brandJelly)"
+                  />
+                  <ellipse cx="17.6" cy="16" rx="5.4" ry="3.3" fill="#fff" opacity=".72" transform="rotate(-28 17.6 16)" />
+                  <circle cx="32" cy="33" r="2" fill="#fff" opacity=".5" />
+                  <defs>
+                    <radialGradient id="brandJelly" cx="0" cy="0" r="1" gradientTransform="translate(16 14) rotate(47) scale(34)">
+                      <stop stop-color="#fff8fd" />
+                      <stop offset=".3" stop-color="#ffb6d9" />
+                      <stop offset=".75" stop-color="#ff7eb4" />
+                      <stop offset="1" stop-color="#d95692" />
+                    </radialGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span class="brand-copy">
+                <span class="brand-title">JELLY BLOOM</span>
+                <span class="brand-sub">水球花园</span>
+              </span>
+            </div>
+            <div class="hud-actions">
+              <button class="icon-btn sound-btn" id="btn-sound" type="button" aria-label="关闭音效" aria-pressed="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 9.4v5.2h3.5L13 19V5L7.5 9.4H4Z" />
+                  <path class="sound-wave" d="M16.2 8.4a5 5 0 0 1 0 7.2M18.9 5.7a8.8 8.8 0 0 1 0 12.6" />
+                  <path class="sound-slash" d="M16.5 9.5l4.5 5M21 9.5l-4.5 5" />
+                </svg>
+              </button>
+              <button class="icon-btn pause-btn" id="btn-pause" type="button" aria-label="暂停游戏">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="7" y="5.5" width="3.6" height="13" rx="1.8" />
+                  <rect x="13.4" y="5.5" width="3.6" height="13" rx="1.8" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="scorebar" aria-label="分数面板">
+            <div class="score-card score-current">
+              <span class="score-label">SCORE</span>
+              <strong class="score-value" id="score">0</strong>
+              <span class="score-spark" aria-hidden="true"></span>
+            </div>
+            <div class="score-card score-best">
+              <span class="score-label">BEST</span>
+              <strong class="score-value score-value-small" id="best">0</strong>
+            </div>
+            <div class="score-card score-max">
+              <span class="score-label">MAX WATER</span>
+              <span class="max-badge">
+                <span class="max-jelly-dot" id="bestJellyDot" aria-hidden="true"></span>
+                <strong id="bestLevel">2</strong>
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <main class="stage" id="stage" aria-label="游戏区域">
+          <canvas id="game-canvas" aria-label="2D 充水软体合成游戏画布"></canvas>
+          <div class="stage-grain" aria-hidden="true"></div>
+
+          <div class="stage-ui" id="stageUI">
+            <div class="danger-vignette" id="dangerVignette" aria-hidden="true"></div>
+            <div class="danger-meter" id="dangerMeter" aria-hidden="true">
+              <span class="danger-meter-label"><i></i>侧壁挤压</span>
+              <span class="danger-meter-track"><i id="dangerMeterFill"></i></span>
+            </div>
+
+            <div class="combo-banner" id="comboBanner" aria-live="polite">
+              <span class="combo-kicker">SWEET CHAIN</span>
+              <span class="combo-text"><b id="comboValue">×2</b> 连锁</span>
+            </div>
+
+            <div class="stage-toast" id="stageToast" role="status" aria-live="polite"></div>
+
+            <div class="stage-hint" id="stageHint">
+              <span class="hint-swipe" aria-hidden="true">
+                <svg viewBox="0 0 64 30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M11 7v16M4 16l7 7 7-7" opacity=".45" />
+                  <path d="M24 15h27M40 6l11 9-11 9" opacity=".85" />
+                </svg>
+              </span>
+              <span><b>选中水球</b> · 拖动瞄准 · <b>松手</b>抛物线发射</span>
+            </div>
+
+            <div class="floating-scores" id="floatingScores" aria-hidden="true"></div>
+            <div class="levelup-ribbon" id="levelUpRibbon" aria-live="polite">
+              <span>NEW WATER</span><b id="newJellyLevel">32</b>
+            </div>
+          </div>
+        </main>
+
+        <footer class="dock" id="dock">
+          <div class="dock-inner">
+            <div class="queue" aria-label="待投放水球">
+              <div class="queue-item queue-current">
+                <span class="queue-tag">NOW</span>
+                <div class="jelly-chip jelly-chip-current" id="currentJelly">
+                  <span class="chip-number" id="currentValue">2</span>
+                </div>
+              </div>
+              <span class="queue-link" aria-hidden="true">
+                <svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <path d="M2 6h17M14 2l5 4-5 4" opacity=".5" />
+                </svg>
+              </span>
+              <div class="queue-item queue-next">
+                <span class="queue-tag">NEXT</span>
+                <div class="jelly-chip jelly-chip-next" id="nextJelly">
+                  <span class="chip-number" id="nextValue">4</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tools" aria-label="道具">
+              <button class="tool-btn" id="toolShake" type="button" aria-label="轻摇水球，剩余 3 次">
+                <span class="tool-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4.2 7.4c-1.1 4.8 1.8 9.5 6.5 10.7M6.2 4.6c1.3-.3 2.6-.4 3.9-.2" />
+                    <path d="M19.8 16.6c1.1-4.8-1.8-9.5-6.5-10.7M17.8 19.4c-1.3.3-2.6.4-3.9.2" />
+                    <circle cx="12" cy="12" r="3.1" />
+                    <path d="M12 3.2v1.7M12 19.1v1.7M3.2 12h1.7M19.1 12h1.7" opacity=".65" />
+                  </svg>
+                </span>
+                <span class="tool-name">轻摇</span>
+                <span class="tool-count" id="shakeCount">3</span>
+              </button>
+              <button class="tool-btn" id="toolSwap" type="button" aria-label="交换当前与下一个水球，剩余 3 次">
+                <span class="tool-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 8h13.5M14 4.5 17.5 8 14 11.5" />
+                    <path d="M20 16H6.5M10 12.5 6.5 16l3.5 3.5" />
+                  </svg>
+                </span>
+                <span class="tool-name">换一换</span>
+                <span class="tool-count" id="swapCount">3</span>
+              </button>
+            </div>
+          </div>
+          <div class="dock-caption">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="dockCaption">选一颗水球，拖动瞄准，松手发射</span>
+            <span class="desktop-keys" aria-hidden="true">← → 瞄准 · 空格投放 · P 暂停</span>
+          </div>
+        </footer>
+      </div>
+
+      <section class="screen start-screen" id="screenStart" aria-label="开始界面" aria-hidden="true">
+        <div class="start-sky" aria-hidden="true">
+          <span class="start-sun"></span>
+          <span class="start-ring start-ring-a"></span>
+          <span class="start-ring start-ring-b"></span>
+          <span class="start-spark start-spark-a">✦</span>
+          <span class="start-spark start-spark-b">✦</span>
+          <span class="start-spark start-spark-c">✦</span>
+        </div>
+
+        <div class="float-jelly float-jelly-a" style="--j1:#ffd7e8;--j2:#ff92bf;--j3:#d44f87;--deep:#9d2f5f" aria-hidden="true">2</div>
+        <div class="float-jelly float-jelly-b" style="--j1:#d9f4ff;--j2:#8bd7ff;--j3:#4aa8df;--deep:#24658f" aria-hidden="true">4</div>
+        <div class="float-jelly float-jelly-c" style="--j1:#f2e8ff;--j2:#c1a8ff;--j3:#8f6ae8;--deep:#563894" aria-hidden="true">128</div>
+
+        <div class="start-content">
+          <div class="eyebrow start-eyebrow">
+            <span></span>
+            A TACTILE WATER MERGE ODYSSEY
+            <span></span>
+          </div>
+          <h1 class="start-logo" aria-label="Jelly Bloom">
+            <span class="logo-line logo-jelly">JELLY</span>
+            <span class="logo-line logo-bloom">BLOOM</span>
+            <span class="logo-flower" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><b></b>
+            </span>
+          </h1>
+          <p class="start-tagline">指尖轻放，让装满水的小宇宙<br />合成属于你的水球花园</p>
+
+          <div class="start-lineup" id="startLineup" aria-hidden="true"></div>
+
+          <button class="btn btn-play" id="btnStart" type="button">
+            <span class="btn-play-glow" aria-hidden="true"></span>
+            <span class="btn-play-label" id="startBtnLabel">开始游戏</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 12h14M12.5 5.5 19 12l-6.5 6.5" />
+            </svg>
+          </button>
+
+          <div class="start-meta">
+            <span class="start-meta-item">
+              <span>最高分</span>
+              <strong id="startBest">0</strong>
+            </span>
+            <span class="start-meta-divider" aria-hidden="true"></span>
+            <span class="start-meta-item">
+              <span>最高水球</span>
+              <strong id="startBestLevel">2</strong>
+            </span>
+          </div>
+
+          <div class="settings-row start-settings" aria-label="设置">
+            <button class="setting-pill" id="startSound" type="button" aria-pressed="true">
+              <span class="setting-pill-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 9.4v5.2h3.5L13 19V5L7.5 9.4H4Z" />
+                  <path d="M16.2 8.4a5 5 0 0 1 0 7.2M18.9 5.7a8.8 8.8 0 0 1 0 12.6" />
+                </svg>
+              </span>
+              <span>音效</span>
+              <i class="pill-state">开</i>
+            </button>
+            <button class="setting-pill" id="startHaptics" type="button" aria-pressed="true">
+              <span class="setting-pill-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="7.4" y="2.8" width="9.2" height="18.4" rx="2.6" />
+                  <path d="M10.5 5.5h3M4.2 8.5c-.9 1-.9 5.9 0 7M19.8 8.5c.9 1 .9 5.9 0 7" opacity=".55" />
+                </svg>
+              </span>
+              <span>震动</span>
+              <i class="pill-state">开</i>
+            </button>
+          </div>
+
+          <p class="start-footnote"><span></span>拖动 · 松手 · 合成 · 连锁<span></span></p>
+        </div>
+        <div class="start-version">JELLY BLOOM · 2D WATER BALLOON PHYSICS · <a href="./lab.html">SOFTBODY LAB</a></div>
+      </section>
+
+      <section class="screen pause-screen" id="screenPause" aria-label="暂停界面" aria-hidden="true">
+        <div class="screen-scrim"></div>
+        <div class="dialog pause-dialog" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+          <span class="dialog-orb dialog-orb-pause" aria-hidden="true">
+            <span class="pause-bars"><i></i><i></i></span>
+          </span>
+          <span class="eyebrow">TAKE A SWEET BREATH</span>
+          <h2 class="dialog-title" id="pauseTitle">暂停中</h2>
+          <p class="dialog-sub">水球们正在玻璃罐里，等你回来。</p>
+
+          <div class="dialog-stats">
+            <span><small>当前分数</small><b id="pauseScore">0</b></span>
+            <span><small>最高水球</small><b id="pauseBestLevel">2</b></span>
+          </div>
+
+          <div class="settings-list">
+            <div class="switch-row">
+              <span class="switch-label">
+                <span class="switch-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 9.4v5.2h3.5L13 19V5L7.5 9.4H4Z" />
+                    <path d="M16.2 8.4a5 5 0 0 1 0 7.2M18.9 5.7a8.8 8.8 0 0 1 0 12.6" />
+                  </svg>
+                </span>
+                音效
+              </span>
+              <button class="switch" id="switchSound" type="button" role="switch" aria-checked="true" aria-label="音效开关"><span></span></button>
+            </div>
+            <div class="switch-row">
+              <span class="switch-label">
+                <span class="switch-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="7.4" y="2.8" width="9.2" height="18.4" rx="2.6" />
+                    <path d="M10.5 5.5h3M4.2 8.5c-.9 1-.9 5.9 0 7M19.8 8.5c.9 1 .9 5.9 0 7" opacity=".55" />
+                  </svg>
+                </span>
+                震动反馈
+              </span>
+              <button class="switch" id="switchHaptics" type="button" role="switch" aria-checked="true" aria-label="震动开关"><span></span></button>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-block" id="btnResume" type="button">继续游戏</button>
+          <div class="dialog-button-row">
+            <button class="btn btn-soft" id="btnRestartPause" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 1-2.5-5.7M20 4v7h-7" />
+              </svg>
+              重新开始
+            </button>
+            <button class="btn btn-soft" id="btnHomePause" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 11.2 12 4l8 7.2V20h-5.4v-5.2H9.4V20H4V11.2Z" />
+              </svg>
+              回到首页
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen gameover-screen" id="screenGameOver" aria-label="游戏结束界面" aria-hidden="true">
+        <div class="screen-scrim"></div>
+        <div class="dialog gameover-dialog" role="dialog" aria-modal="true" aria-labelledby="gameoverTitle">
+          <div class="spill-art" aria-hidden="true">
+            <span class="spill-blob spill-blob-a"></span>
+            <span class="spill-blob spill-blob-b"></span>
+            <span class="spill-blob spill-blob-c"></span>
+            <span class="spill-drop"></span>
+          </div>
+          <span class="eyebrow">BOTH SIDES GAVE WAY</span>
+          <h2 class="dialog-title" id="gameoverTitle">侧壁失守啦</h2>
+          <div class="record-badge" id="newRecordBadge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 3 2.6 5.6 6.1.8-4.5 4.3 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8L12 3Z" />
+            </svg>
+            新纪录！
+          </div>
+          <p class="dialog-sub" id="gameoverSub">再能装的水球，也有溢出来的时候。</p>
+
+          <div class="final-score">
+            <span>本局得分</span>
+            <strong id="finalScore">0</strong>
+          </div>
+          <div class="final-grid">
+            <span><small>历史最高</small><b id="finalBest">0</b></span>
+            <span><small>最高水球</small><b id="finalBestLevel">2</b></span>
+            <span><small>合成次数</small><b id="finalMerges">0</b></span>
+          </div>
+
+          <button class="btn btn-primary btn-block" id="btnRestart" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 11a8 8 0 1 1-2.5-5.7M20 4v7h-7" />
+            </svg>
+            再来一局
+          </button>
+          <button class="btn btn-text" id="btnHomeGameOver" type="button">回到首页</button>
+        </div>
+      </section>
+
+      <div class="rotate-hint" aria-hidden="true">
+        <span>为了更舒服的水球体验</span>
+        <strong>请竖屏游玩</strong>
+      </div>
+    </div>
+
+    <noscript>请开启 JavaScript 来进入水球花园。</noscript>
+  </body>
+</html>
