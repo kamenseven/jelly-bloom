@@ -25,25 +25,30 @@ try {
   });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points.start] });
+  const up = { x: points.start.x, y: points.start.y - 44 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [up] });
+  await page.waitForFunction(() => window.__JELLY_DEBUG__.controller.getAimState().vy < 0);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [points.end] });
   await page.waitForFunction(() => window.__JELLY_DEBUG__.controller.getAimState().vy > 0);
+  assert.ok((await read()).every(slot => Math.abs(slot.y - 1.24) < 0.002));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   assert.equal(await page.evaluate(id => window.__JELLY_DEBUG__.world.bodies.some(b => b.id === id), points.slot.id), true);
   assert.equal((await read())[points.slot.index].id, undefined);
   await page.waitForFunction(index => window.__JELLY_DEBUG__.controller.getSupplyState()[index].id !== undefined, points.slot.index);
   const refill = (await read())[points.slot.index];
   assert.ok(Math.abs(refill.x) > 2, 'refill starts at wall');
+  await page.waitForFunction(() => window.__JELLY_DEBUG__.controller.getSupplyState().slice(1, 3).every(slot => slot.id));
   const merged = await page.evaluate(() => {
     const game = window.__JELLY_DEBUG__;
-    const ids = game.controller.getSupplyState().slice(1, 3).map(s => s.id);
+    const slots = game.controller.getSupplyState().slice(1, 3);
+    const ids = slots.map(slot => slot.id);
     const [a, b] = ids.map(id => game.world.bodies.find(body => body.id === id));
-    a.reset(-0.5, 0.87, a.radius, a.level, 1.8, 0);
-    b.reset(0.5, 0.87, a.radius, a.level, -1.8, 0);
+    a.reset(-0.34, slots[0].y, a.radius, a.level, 2.4, 0);
+    b.reset(0.34, slots[0].y, a.radius, a.level, -2.4, 0);
     const value = a.level.value;
     for (let t = 0; t < 45; t++) {
       game.controller.update(1 / 60);
-      const slots = game.controller.getSupplyState().slice(1, 3);
-      if (slots.some(slot => slot.level?.value === value * 2 && !ids.includes(slot.id))) return true;
+      if (game.controller.getSupplyState().slice(1, 3).some(slot => slot.level?.value === value * 2 && !ids.includes(slot.id))) return true;
     }
     return false;
   });

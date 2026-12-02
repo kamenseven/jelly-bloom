@@ -481,12 +481,21 @@ export class SoftBody {
     }
   }
 
-  endStep(dt: number, tuning: SoftBodyTuning): void {
+  /** Apply a split position correction without converting overlap into velocity. */
+  correctBodyContact(i: number, dx: number, dy: number): void {
+    const x = this.px[i];
+    const y = this.py[i];
+    this.px[i] = x + dx;
+    this.py[i] = y + dy;
+    this.ppx[i] += this.px[i] - x;
+    this.ppy[i] += this.py[i] - y;
+  }
+
+  reconstructVelocities(dt: number, tuning: SoftBodyTuning): void {
     const invDt = 1 / dt;
     // Contact losses are confined to the corrected nodes so the rest of the
     // membrane can recoil and transfer momentum across the balloon.
     const contactDamping = Math.pow(1 - tuning.contactDamping, 120 * dt);
-    let maxSpeedSq = 0;
     for (let i = 0; i < this.n; i++) {
       let vx = (this.px[i] - this.ppx[i]) * invDt;
       let vy = (this.py[i] - this.ppy[i]) * invDt;
@@ -507,13 +516,22 @@ export class SoftBody {
       }
       this.vx[i] = vx;
       this.vy[i] = vy;
-      if (speedSq > maxSpeedSq) maxSpeedSq = speedSq;
+    }
+  }
+
+  endStep(dt: number, tuning: SoftBodyTuning): void {
+    let sumVX = 0;
+    let sumVY = 0;
+    let maxSpeedSq = 0;
+    for (let i = 0; i < this.n; i++) {
+      sumVX += this.vx[i];
+      sumVY += this.vy[i];
+      maxSpeedSq = Math.max(maxSpeedSq, this.vx[i] * this.vx[i] + this.vy[i] * this.vy[i]);
     }
     this.maxNodeSpeedSq = maxSpeedSq;
-
     this.updateCenter();
-    this.centerVX = (this.centerX - this.prevCenterX) * invDt;
-    this.centerVY = (this.centerY - this.prevCenterY) * invDt;
+    this.centerVX = sumVX / this.n;
+    this.centerVY = sumVY / this.n;
 
     if (this.touched) {
       // Compare against the actual prediction, including any per-body

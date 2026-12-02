@@ -24,6 +24,8 @@ export interface SoftControllerDeps {
 
 const SPAWN_VALUES = [2, 2, 2, 2, 4, 4, 4, 8, 8, 16];
 const GAME_RADIUS_SCALE = 0.85;
+const SUPPLY_Y = 1.24;
+const BUMPER_HOLD_SECONDS = 5;
 const SUPPLY_X = [-1.65, -0.55, 0.55, 1.65];
 const CHAIN_WINDOW = 0.75;
 const MERGE_READY_DELAY = 0.12;
@@ -53,6 +55,7 @@ export class SoftGameController {
   private active = false;
   private refillAt = [0, 0, 0, 0];
   private bumperWarned = false;
+  private bumperHold = 0;
   private entrySide: 'left' | 'right' = 'left';
   private nextEntryAt = 0;
   private readonly floatingAcceleration = { x: 0, y: 0 };
@@ -65,10 +68,12 @@ export class SoftGameController {
         left: -WATER_GAME.container.innerWidth / 2,
         right: WATER_GAME.container.innerWidth / 2,
         floor: WATER_GAME.container.floorY,
+        ceiling: WATER_GAME.container.topY,
       },
       this.tuning,
     );
     this.world.bodyAcceleration = (body) => this.supplyAcceleration(body);
+    this.world.constrainBody = (body) => this.alignSupply(body);
     this.currentLevel = getLevel(2);
     this.nextLevel = getLevel(2);
   }
@@ -93,6 +98,7 @@ export class SoftGameController {
     this.dragging = false;
     this.danger = 0;
     this.bumperWarned = false;
+    this.bumperHold = 0;
     this.over = false;
     this.active = true;
     this.bodySequence = 0;
@@ -141,7 +147,7 @@ export class SoftGameController {
     }
 
     this.resolveMerges();
-    this.updateBumpers();
+    this.updateBumpers(dt);
     this.deps.score.update(dt);
   }
 
@@ -164,7 +170,7 @@ export class SoftGameController {
     const level = this.pickSpawn();
     const radius = level.radius * GAME_RADIUS_SCALE;
     const body = this.makeBall(level, wall - direction * (radius + 0.03),
-      0.82 + (slot % 2) * 0.13, direction * 3.6, slot % 2 ? -0.3 : 0.28);
+      SUPPLY_Y, direction * 3.6, 0);
     this.supply[slot] = body;
     this.world.addSideEntry(body, side);
     this.entrySide = side === 'left' ? 'right' : 'left';
@@ -178,10 +184,18 @@ export class SoftGameController {
     // displace them, and the incoming balls travel across the same physics space.
     const phase = this.time * 2.2 + slot * Math.PI;
     const x = SUPPLY_X[slot] + Math.sin(phase) * 0.19;
-    const y = 0.87 + Math.cos(phase) * 0.13;
+
     this.floatingAcceleration.x = clamp((x - body.centerX) * 11 - body.centerVX * 2.9, -21, 21);
-    this.floatingAcceleration.y = clamp((y - body.centerY) * 21 - body.centerVY * 3.6, -17, 17);
+    this.floatingAcceleration.y = 0;
     return this.floatingAcceleration;
+  }
+
+  private alignSupply(body: SoftBody): void {
+    if (!this.supply.includes(body)) return;
+    body.updateCenter();
+    const shift = SUPPLY_Y - body.centerY;
+    for (let i = 0; i < body.n; i++) body.correctBodyContact(i, 0, shift);
+    body.centerY = SUPPLY_Y;
   }
 
   pickSupply(worldX: number, worldY: number): boolean {
@@ -223,8 +237,9 @@ export class SoftGameController {
 
   private launchVelocity(body: SoftBody): { vx: number; vy: number } {
     const dx = this.aimX - body.centerX;
-    const dy = Math.max(0.18, this.aimY - body.centerY);
+    const dy = this.aimY - body.centerY;
     const distance = Math.hypot(dx, dy);
+    if (distance < 0.06) return { vx: 0, vy: 0 };
     const speed = clamp(distance * 3.7, 4.5, 15);
     return { vx: dx * speed / distance, vy: dy * speed / distance };
   }
@@ -239,6 +254,7 @@ export class SoftGameController {
       return false;
     }
     const velocity = this.launchVelocity(body);
+    if (!velocity.vx && !velocity.vy) return false;
     body.applyImpulse(velocity.vx - body.centerVX, velocity.vy - body.centerVY);
     this.supply[slot] = null;
     this.refillAt[slot] = this.time + WATER_GAME.supply.refillSeconds;
@@ -319,7 +335,7 @@ export class SoftGameController {
       id: body?.id,
       level: body?.level ?? null,
       x: body?.centerX ?? SUPPLY_X[index],
-      y: body?.centerY ?? 0.87,
+      y: body?.centerY ?? SUPPLY_Y,
       radius: body?.radius ?? 0,
       selected: index === this.selectedSlot,
     }));
@@ -415,13 +431,17 @@ export class SoftGameController {
     this.deps.score.persist();
   }
 
-  private updateBumpers(): void {
+  private updateBumpers(dt: number): void {
     const left = this.world.bumpers.left.progress;
     const right = this.world.bumpers.right.progress;
     const pressure = Math.max(left, right);
     this.danger = pressure;
     this.deps.hud.setDanger(pressure);
-    if (pressure > 0.72) {
+    const bothIn = left >= 0.999 && right >= 0.999;
+    this.bumperHold = bothIn ? this.bumperHold + dt : 0;
+    if (bothIn) {
+      this.deps.hud.setCaption(`两侧受压 · ${Math.max(0, BUMPER_HOLD_SECONDS - this.bumperHold).toFixed(1)} 秒`);
+    } else if (pressure > 0.72) {
       this.deps.hud.setCaption('两侧快失守了，别再撞向半圆挡板！');
     } else if (pressure > 0.28) {
       this.deps.hud.setCaption('半圆挡板正在被挤入侧壁');
@@ -437,7 +457,7 @@ export class SoftGameController {
     } else if (pressure < 0.25) {
       this.bumperWarned = false;
     }
-    if (left >= 0.999 && right >= 0.999) this.triggerGameOver();
+    if (this.bumperHold >= BUMPER_HOLD_SECONDS - 1e-8) this.triggerGameOver();
 
   }
 

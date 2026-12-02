@@ -1,6 +1,6 @@
 import type { JellyLevel } from '../config/levels';
 import type { SoftBody } from '../softbody/SoftBody';
-import { drawWaterBalloon, traceWaterPath } from '../softbody/WaterVisuals';
+import { drawWaterBalloon } from '../softbody/WaterVisuals';
 import type { SoftBodyWorld } from '../softbody/SoftBodyWorld';
 import { rgba } from '../utils/colors';
 
@@ -161,7 +161,6 @@ export class SoftGameRenderer {
 
     this.setWorldTransform();
     this.drawBumpers(ctx, world);
-    this.drawAimLine(ctx, world, aim, time);
 
     const bodies = world.bodies;
     for (let i = 0; i < bodies.length; i++) {
@@ -169,16 +168,19 @@ export class SoftGameRenderer {
     }
     this.drawEffects(ctx);
     this.drawFrontGlass(ctx, time, danger);
-    const selectedId = aim.supply[aim.selectedSlot]?.id;
-    const selected = bodies.find((body) => body.id === selectedId);
-    if (aim.visible && selected) {
-      ctx.save();
-      traceWaterPath(ctx, selected);
-      ctx.lineWidth = 0.034;
-      ctx.strokeStyle = '#fff';
-      ctx.stroke();
-      ctx.restore();
+    this.drawArenaBoundary(ctx, world);
+    this.drawAimLine(ctx, world, aim, time);
+    const selected = aim.supply[aim.selectedSlot];
+    if (aim.visible && selected?.id !== undefined) {
+      const body = bodies.find((candidate) => candidate.id === selected.id);
+      if (body) {
+        ctx.fillStyle = '#654784';
+        ctx.beginPath();
+        ctx.arc(body.centerX, body.top - 0.11, 0.035, 0, TAU);
+        ctx.fill();
+      }
     }
+
   }
 
   spawnMerge(x: number, y: number, level: JellyLevel, chain: number): void {
@@ -548,30 +550,64 @@ export class SoftGameRenderer {
     const vx = aim.vx;
     const vy = aim.vy;
     if (Math.abs(vx) + Math.abs(vy) < 0.1) return;
-    const gravity = world.tuning.gravity;
+    const dt = world.tuning.fixedStep / world.tuning.substeps;
+    const damping = Math.exp(-world.tuning.airDamping * 120 * dt);
+    const margin = selected.radius + world.tuning.wallMargin;
+    const xmin = world.bounds.left + margin;
+    const xmax = world.bounds.right - margin;
+    const ymin = (world.bounds.ceiling ?? -Infinity) + margin;
+    const ymax = world.bounds.floor - margin;
+    let x = originX, y = originY;
+    let dx = vx, dy = vy;
     ctx.save();
     ctx.beginPath();
-    let started = false;
-    for (let i = 0; i <= 34; i++) {
-      const t = (i / 34) * 2.1;
-      const x = originX + vx * t;
-      const y = originY + vy * t + 0.5 * gravity * t * t;
-      if (y > world.bounds.floor - selected.radius || x < world.bounds.left + selected.radius || x > world.bounds.right - selected.radius) break;
-      if (!started) {
+    let outsideBall = false;
+    for (let i = 0; i < Math.ceil(1.5 / dt); i++) {
+      dx *= damping;
+      dy = dy * damping + world.tuning.gravity * dt;
+      const nx = x + dx * dt, ny = y + dy * dt;
+      const fraction = Math.max(0, Math.min(1,
+        dx < 0 ? (xmin - x) / (dx * dt) : dx > 0 ? (xmax - x) / (dx * dt) : 1,
+        dy < 0 ? (ymin - y) / (dy * dt) : dy > 0 ? (ymax - y) / (dy * dt) : 1));
+      x += (nx - x) * fraction;
+      y += (ny - y) * fraction;
+      if (outsideBall) ctx.lineTo(x, y);
+      else if (Math.hypot(x - originX, y - originY) >= selected.radius * 0.9 || fraction < 1) {
         ctx.moveTo(x, y);
-        started = true;
-      } else {
-        ctx.lineTo(x, y);
+        outsideBall = true;
       }
+      if (fraction < 1) break;
     }
-    if (started) {
-      ctx.strokeStyle = aim.dragging ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 0.019;
-      ctx.setLineDash([0.055, 0.095]);
-      ctx.lineDashOffset = -time * 0.4;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(69,46,94,0.84)';
+    ctx.lineWidth = 0.077;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff9ff';
+    ctx.lineWidth = 0.039;
+    ctx.setLineDash([0.085, 0.09]);
+    ctx.lineDashOffset = -time * 0.38;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(x, y, 0.067, 0, TAU);
+    ctx.fillStyle = '#fff9ff';
+    ctx.fill();
+    ctx.lineWidth = 0.031;
+    ctx.strokeStyle = '#573e72';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawArenaBoundary(ctx: CanvasRenderingContext2D, world: SoftBodyWorld): void {
+    const { left, right, floor, ceiling } = world.bounds;
+    const top = ceiling ?? 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, floor - top);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 0.045;
+    ctx.strokeStyle = 'rgba(100,73,125,0.74)';
+    ctx.stroke();
     ctx.restore();
   }
 

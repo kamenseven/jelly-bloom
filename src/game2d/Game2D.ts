@@ -406,11 +406,11 @@ export class Game2D {
       if (event.code === 'Digit1' || event.code === 'Digit2' || event.code === 'Digit3' || event.code === 'Digit4') {
         this.controller.selectSlot(Number(event.code.slice(-1)) - 1);
         event.preventDefault();
-      } else if (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'ArrowDown') {
+      } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
         if (!this.controller.hasSelection()) return;
         const aim = this.aimState();
         const dx = event.code === 'ArrowLeft' ? -0.32 : event.code === 'ArrowRight' ? 0.32 : 0;
-        const dy = event.code === 'ArrowDown' ? 0.32 : 0;
+        const dy = event.code === 'ArrowUp' ? -0.32 : event.code === 'ArrowDown' ? 0.32 : 0;
         this.controller.setAim(aim.x + dx, aim.y + dy, true);
         event.preventDefault();
       } else if (event.code === 'Space') {

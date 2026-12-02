@@ -93,17 +93,9 @@ export function drawWaterBalloon(
   ctx.beginPath();
   ctx.arc(cx - r * 0.34, cy - r * 0.48, r * 0.17, Math.PI * 0.95, Math.PI * 1.72);
   ctx.stroke();
+  if (options.showLabel !== false) drawNumber(ctx, body);
   ctx.restore();
 
-  // One crisp membrane boundary. No stacked highlight rings.
-  traceWaterPath(ctx, body);
-  ctx.strokeStyle = rgba(level.deep, 0.95);
-  ctx.lineWidth = Math.max(0.007, r * 0.035);
-  ctx.stroke();
-
-  if (options.showLabel !== false) {
-    drawNumber(ctx, body, level, r, cx, cy);
-  }
   if (options.showDebug) drawDebug(ctx, body, r);
   ctx.restore();
   void time;
@@ -143,10 +135,7 @@ export function drawWaterBlob(
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, TAU);
   ctx.fill();
-  ctx.strokeStyle = rgba(level.deep, 0.95);
-  ctx.lineWidth = Math.max(0.007, radius * 0.035);
-  ctx.stroke();
-  // One tiny reflection, not a concentric ring.
+  // Small reflection inside the fill.
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.beginPath();
   ctx.ellipse(-radius * 0.3, -radius * 0.43, radius * 0.2, radius * 0.08, -0.5, 0, TAU);
@@ -169,17 +158,37 @@ export function drawWaterBlob(
   ctx.restore();
 }
 
-function drawNumber(
-  ctx: CanvasRenderingContext2D,
-  body: SoftBody,
-  level: JellyLevel,
-  r: number,
-  cx: number,
-  cy: number,
-): void {
+function drawNumber(ctx: CanvasRenderingContext2D, body: SoftBody): void {
+  const { level, radius: r, centerX: cx, centerY: cy } = body;
   const text = String(level.value);
+  // Find a protected interior point when a compressed ring's mean is near its edge.
+  let labelX = cx;
+  let labelY = cy;
+  let clearance = -Infinity;
+  for (let sample = 0; sample < 7; sample++) {
+    if (sample > 0 && clearance >= r * 0.68) break;
+    const angle = (sample - 1) * TAU / 6;
+    const x = sample === 0 ? cx : cx + Math.cos(angle) * r * 0.32;
+    const y = sample === 0 ? cy : cy + Math.sin(angle) * r * 0.32;
+    let inside = false;
+    let nearestSq = Infinity;
+    for (let i = 0, j = body.n - 1; i < body.n; j = i++) {
+      const ax = body.px[j], ay = body.py[j];
+      const dx = body.px[i] - ax, dy = body.py[i] - ay;
+      if ((ay > y) !== (body.py[i] > y) && x < ax + dx * (y - ay) / dy) inside = !inside;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / Math.max(1e-8, dx * dx + dy * dy)));
+      nearestSq = Math.min(nearestSq, (x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2);
+    }
+    const distance = Math.sqrt(nearestSq);
+    if (inside && distance > clearance) {
+      clearance = distance;
+      labelX = x;
+      labelY = y;
+    }
+  }
+  if (clearance <= 0) return;
   const digits = text.length;
-  const size = r * (digits <= 2 ? 0.88 : digits === 3 ? 0.72 : 0.58);
+  const size = Math.min(r * (digits <= 2 ? 0.88 : digits === 3 ? 0.72 : 0.58), clearance * 2.05 / Math.hypot(digits * 0.61, 0.8));
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -187,9 +196,9 @@ function drawNumber(
   ctx.lineJoin = 'round';
   ctx.strokeStyle = rgba(level.deep, 0.88);
   ctx.lineWidth = Math.max(0.006, r * 0.035);
-  ctx.strokeText(text, cx, cy + r * 0.03);
+  ctx.strokeText(text, labelX, labelY);
   ctx.fillStyle = '#fffdf9';
-  ctx.fillText(text, cx, cy + r * 0.03);
+  ctx.fillText(text, labelX, labelY);
   ctx.restore();
 }
 

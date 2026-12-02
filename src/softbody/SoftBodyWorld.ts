@@ -6,6 +6,7 @@ export interface ContainerBounds {
   left: number;
   right: number;
   floor: number;
+  ceiling?: number;
 }
 
 export interface BumperState {
@@ -37,9 +38,24 @@ interface ContactScratch {
   y: number;
   t: number;
   dist: number;
+  nx: number;
+  ny: number;
 }
 
 const CONTACT_BUDGET = 1600;
+const MAX_RECOVERY_PER_PASS = 0.045;
+
+function containsPoint(body: SoftBody, x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = body.n - 1; i < body.n; j = i++) {
+    const yi = body.py[i];
+    const yj = body.py[j];
+    if ((yi > y) !== (yj > y) && x < body.px[i] + (body.px[j] - body.px[i]) * (y - yi) / (yj - yi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
 
 /**
  * Fixed-step 2D soft-body world with XPBD membranes, area constraints,
@@ -54,7 +70,7 @@ export class SoftBodyWorld {
     left: { side: 'left', y: 3.05, radius: 0.58, progress: 0, enabled: false },
     right: { side: 'right', y: 3.05, radius: 0.58, progress: 0, enabled: false },
   };
-  private bumperHitBodies = new Set<number>();
+  private bumperContactSides = new Set<'left' | 'right'>();
   /** Optional per-substep game forces. The lab leaves this unset. */
   bodyAcceleration?: (body: SoftBody) => { x: number; y: number } | undefined;
   private sideEntries = new Map<SoftBody, 'left' | 'right'>();
@@ -80,14 +96,17 @@ export class SoftBodyWorld {
   };
 
   private edgeHash = new EdgeSpatialHash(0.36);
-  private contactScratch: ContactScratch = { x: 0, y: 0, t: 0, dist: 0 };
+  private contactScratch: ContactScratch = { x: 0, y: 0, t: 0, dist: 0, nx: 0, ny: 0 };
   private nodeBody: number[] = [];
   private nodeIndex: number[] = [];
   private edgeBody: number[] = [];
   private edgeIndex: number[] = [];
   private contactCount = 0;
-  private orientation: number[] = [];
-  private packedBodyCount = 0;
+  private nearestEdge: number[] = [];
+  private nearestDistance: number[] = [];
+  private recoveryPairs = new Map<number, { a: SoftBody; b: SoftBody; nx: number; ny: number }>();
+  /** Optional position constraint for game-controlled bodies, applied before walls. */
+  constrainBody?: (body: SoftBody) => void;
   private stepPenetration = 0;
   private areaErrors: number[] = [];
   private pairBase = 100000;
@@ -106,12 +125,14 @@ export class SoftBodyWorld {
     const index = this.bodies.indexOf(body);
     if (index >= 0) this.bodies.splice(index, 1);
     this.touchingPairs.clear();
+    this.recoveryPairs.clear();
   }
 
   clear(): void {
     this.bodies.length = 0;
     this.sideEntries.clear();
     this.touchingPairs.clear();
+    this.recoveryPairs.clear();
     this.contactCount = 0;
     this.stats.contacts = 0;
   }
@@ -129,7 +150,7 @@ export class SoftBodyWorld {
   resetBumpers(): void {
     this.bumpers.left.progress = 0;
     this.bumpers.right.progress = 0;
-    this.bumperHitBodies.clear();
+    this.bumperContactSides.clear();
   }
 
   pairKey(a: SoftBody, b: SoftBody): number {
@@ -160,7 +181,7 @@ export class SoftBodyWorld {
     let totalContacts = 0;
 
     for (let sub = 0; sub < substeps; sub++) {
-      this.bumperHitBodies.clear();
+      this.bumperContactSides.clear();
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         body.touched = false;
@@ -175,6 +196,7 @@ export class SoftBodyWorld {
       }
 
       const detectStart = performance.now();
+      this.findRecoveryPairs();
       this.buildBroadphaseAndContacts();
       detectMs += performance.now() - detectStart;
       candidateEdges += this.edgeHash.packedBodies.length;
@@ -196,29 +218,35 @@ export class SoftBodyWorld {
           body.solveStretch(subDt, this.tuning);
           body.solveBending(subDt, this.tuning);
           body.solveArea(subDt, this.tuning);
+          this.constrainBody?.(body);
         }
 
         const wallStart = performance.now();
         this.solveWalls();
         wallMs += performance.now() - wallStart;
 
-        const before = this.stepPenetration;
         this.solveBodyContacts();
         this.solveBumpers();
-        bodyContacts += 0; // contacts counted once below
-        if (iter === 0 && this.tuning.substeps === 1) {
-          this.stats.bodyContacts = Math.max(this.stats.bodyContacts, this.stepPenetration > before ? 1 : 0);
-        }
 
         for (let b = 0; b < this.bodies.length; b++) {
           const body = this.bodies[b];
           if (!body.merging) body.solveSelfCollision(this.tuning);
         }
       }
+      if (this.constrainBody) {
+        for (const body of this.bodies) {
+          if (!body.merging) this.constrainBody(body);
+        }
+      }
+      this.solveWalls();
+      this.updateBumperProgress(subDt);
       solveMs += performance.now() - solveStart;
       // Measure residual (post-solve) penetration rather than the transient
       // overlap that triggered the first contact correction.
       this.measureResidualPenetration();
+      bodyContacts = Math.max(bodyContacts, this.touchingPairs.size);
+      for (const body of this.bodies) body.reconstructVelocities(subDt, this.tuning);
+      this.solveBodyContactVelocities();
 
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
@@ -252,23 +280,55 @@ export class SoftBodyWorld {
     this.stats.areaErrorMax = max;
     this.stats.sleeping = sleeping;
     this.stepPenetration = 0;
-    void this.packedBodyCount;
+  }
+
+  private findRecoveryPairs(): void {
+    const seen = new Set<number>();
+    const { contactMargin } = this.tuning;
+    for (let a = 0; a < this.bodies.length; a++) {
+      const first = this.bodies[a];
+      if (first.merging) continue;
+      for (let b = a + 1; b < this.bodies.length; b++) {
+        const second = this.bodies[b];
+        if (second.merging) continue;
+        if (first.right + contactMargin < second.left || second.right + contactMargin < first.left ||
+            first.bottom + contactMargin < second.top || second.bottom + contactMargin < first.top) continue;
+        const key = this.pairKey(first, second);
+        if (this.recoveryPairs.has(key)) {
+          seen.add(key);
+          continue;
+        }
+        const dx = second.centerX - first.centerX;
+        const dy = second.centerY - first.centerY;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 0.68 * (first.radius + second.radius)) continue;
+        // A centroid inside the opposite membrane signals a body that has
+        // crossed the contact patch, rather than an ordinary deep dent.
+        if (!containsPoint(first, second.centerX, second.centerY) &&
+            !containsPoint(second, first.centerX, first.centerY)) continue;
+        if (distance > 1e-5) {
+          this.recoveryPairs.set(key, { a: first, b: second, nx: dx / distance, ny: dy / distance });
+        } else {
+          // Exactly concentric bodies lack a geometric exit direction.
+          // Prefer horizontal separation so a nested body can escape the floor.
+          this.recoveryPairs.set(key, { a: first, b: second, nx: first.id < second.id ? 1 : -1, ny: 0 });
+        }
+        seen.add(key);
+      }
+    }
+    for (const key of this.recoveryPairs.keys()) {
+      if (!seen.has(key)) this.recoveryPairs.delete(key);
+    }
   }
 
   private buildBroadphaseAndContacts(): void {
     this.edgeHash.clear();
-    this.touchingPairs.clear();
     this.contactCount = 0;
     const count = this.bodies.length;
-    this.orientation.length = count;
 
     for (let b = 0; b < count; b++) {
       const body = this.bodies[b];
-      body.updateBounds();
-      // All membranes are generated with the same winding. Never re-evaluate
-      // this from a folded frame; a sign flip in edge normals pulls bodies
-      // into each other instead of resolving a contact.
-      this.orientation[b] = 1;
+      if (body.merging) continue;
       const n = body.n;
       for (let e = 0; e < n; e++) {
         const j = (e + 1) % n;
@@ -284,6 +344,8 @@ export class SoftBodyWorld {
     }
 
     const contactMargin = this.tuning.contactMargin;
+    const detectionMargin = contactMargin + 0.035;
+    const captureDepth = Math.max(0.11, detectionMargin);
     let queryPairs = 0;
     let maxCellEdges = 0;
     // Dense piles get a lighter collision sample (every second membrane node).
@@ -298,6 +360,8 @@ export class SoftBodyWorld {
         if (!list || list.length === 0) continue;
         queryPairs += list.length;
         if (list.length > maxCellEdges) maxCellEdges = list.length;
+        this.nearestDistance.length = count;
+        this.nearestDistance.fill(Infinity);
         for (let k = 0; k < list.length; k++) {
           const packed = list[k];
           const eb = packed >> 6;
@@ -316,30 +380,27 @@ export class SoftBodyWorld {
             this.contactScratch,
           );
           const dist = this.contactScratch.dist;
-          if (dist > 0.14) continue;
-          const ex = other.px[j] - other.px[edge];
-          const ey = other.py[j] - other.py[edge];
-          const elen = Math.hypot(ex, ey);
-          if (elen < 1e-8) continue;
-          const orient = this.orientation[eb];
-          const nx = (orient * ey) / elen;
-          const ny = (orient * -ex) / elen;
-          const signed =
-            (body.px[i] - this.contactScratch.x) * nx +
-            (body.py[i] - this.contactScratch.y) * ny;
-          if (signed > contactMargin + 0.035) continue;
-          if (signed >= 0 && dist > contactMargin + 0.035) continue;
-          if (signed < 0 && dist > 0.11) continue;
-          if (this.contactCount >= CONTACT_BUDGET) break;
-
-          this.nodeBody[this.contactCount] = b;
-          this.nodeIndex[this.contactCount] = i;
-          this.edgeBody[this.contactCount] = eb;
-          this.edgeIndex[this.contactCount] = edge;
-          this.contactCount++;
-
+          if (dist > captureDepth || dist >= this.nearestDistance[eb]) continue;
+          this.nearestDistance[eb] = dist;
+          this.nearestEdge[eb] = edge;
+        }
+        for (let eb = 0; eb < count; eb++) {
+          if (this.nearestDistance[eb] > captureDepth) continue;
+          const other = this.bodies[eb];
+          const key = this.pairKey(body, other);
+          if (this.recoveryPairs.has(key)) continue;
+          const edge = this.nearestEdge[eb];
+          const signed = this.readBodyContact(body, i, other, edge);
+          if (signed > detectionMargin) continue;
+          if (this.contactCount < CONTACT_BUDGET) {
+            this.nodeBody[this.contactCount] = b;
+            this.nodeIndex[this.contactCount] = i;
+            this.edgeBody[this.contactCount] = eb;
+            this.edgeIndex[this.contactCount] = edge;
+            this.contactCount++;
+          }
           if (signed < contactMargin * 1.7) {
-            this.touchingPairs.add(this.pairKey(body, other));
+            this.touchingPairs.add(key);
             body.touched = true;
             other.touched = true;
           }
@@ -360,12 +421,16 @@ export class SoftBodyWorld {
         let pen = 0;
         let side = false;
         let floorTouch = false;
+        if (this.bounds.ceiling !== undefined && body.py[i] < this.bounds.ceiling + margin) {
+          pen = this.bounds.ceiling + margin - body.py[i];
+          body.py[i] = this.bounds.ceiling + margin;
+        }
         if (this.sideEntries.get(body) !== 'left' && body.px[i] < left + margin) {
-          pen = left + margin - body.px[i];
+          pen = Math.max(pen, left + margin - body.px[i]);
           body.px[i] = left + margin;
           side = true;
         } else if (this.sideEntries.get(body) !== 'right' && body.px[i] > right - margin) {
-          pen = body.px[i] - (right - margin);
+          pen = Math.max(pen, body.px[i] - (right - margin));
           body.px[i] = right - margin;
           side = true;
         }
@@ -421,8 +486,11 @@ export class SoftBodyWorld {
       if (body.merging) continue;
       for (let i = 0; i < body.n; i++) {
         let pen = 0;
-        if (this.sideEntries.get(body) !== 'left' && body.px[i] < left + wallMargin) pen = left + wallMargin - body.px[i];
-        else if (this.sideEntries.get(body) !== 'right' && body.px[i] > right - wallMargin) pen = body.px[i] - (right - wallMargin);
+        if (this.bounds.ceiling !== undefined && body.py[i] < this.bounds.ceiling + wallMargin) {
+          pen = this.bounds.ceiling + wallMargin - body.py[i];
+        }
+        if (this.sideEntries.get(body) !== 'left' && body.px[i] < left + wallMargin) pen = Math.max(pen, left + wallMargin - body.px[i]);
+        else if (this.sideEntries.get(body) !== 'right' && body.px[i] > right - wallMargin) pen = Math.max(pen, body.px[i] - (right - wallMargin));
         if (body.py[i] > floor - wallMargin) {
           const floorPen = body.py[i] - (floor - wallMargin);
           if (floorPen > pen) pen = floorPen;
@@ -430,39 +498,26 @@ export class SoftBodyWorld {
         if (pen > maxPen) maxPen = pen;
       }
     }
-    const scratch = this.contactScratch;
     for (let ci = 0; ci < this.contactCount; ci++) {
       const a = this.bodies[this.nodeBody[ci]];
       const b = this.bodies[this.edgeBody[ci]];
-      if (!a || !b) continue;
-      const ai = this.nodeIndex[ci];
-      const bi = this.edgeIndex[ci];
-      const bj = (bi + 1) % b.n;
-      closestOnSegment(a.px[ai], a.py[ai], b.px[bi], b.py[bi], b.px[bj], b.py[bj], scratch);
-      const ex = b.px[bj] - b.px[bi];
-      const ey = b.py[bj] - b.py[bi];
-      const elen = Math.hypot(ex, ey);
-      if (elen < 1e-8) continue;
-      const orient = this.orientation[this.edgeBody[ci]] || 1;
-      const nx = (orient * ey) / elen;
-      const ny = (orient * -ex) / elen;
-      const signed = (a.px[ai] - scratch.x) * nx + (a.py[ai] - scratch.y) * ny;
-      const pen = this.tuning.contactMargin - signed;
-      if (pen > maxPen) maxPen = pen;
+      const signed = this.readBodyContact(a, this.nodeIndex[ci], b, this.edgeIndex[ci]);
+      maxPen = Math.max(maxPen, this.tuning.contactMargin - signed);
     }
-    this.stepPenetration = Math.max(0, maxPen);
+    this.stepPenetration = maxPen;
   }
 
   private solveBumpers(): void {
     const sides: BumperState[] = [this.bumpers.left, this.bumpers.right];
     for (let s = 0; s < 2; s++) {
       const bumper = sides[s];
-      if (!bumper.enabled || bumper.progress >= 1) continue;
+      if (!bumper.enabled) continue;
       const centerX =
         bumper.side === 'left'
           ? this.bounds.left - bumper.progress * bumper.radius
           : this.bounds.right + bumper.progress * bumper.radius;
       const reach = bumper.radius + this.tuning.wallMargin;
+      let contacted = false;
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         if (body.merging) continue;
@@ -470,6 +525,9 @@ export class SoftBodyWorld {
           const dx = body.px[i] - centerX;
           const dy = body.py[i] - bumper.y;
           const dist = Math.hypot(dx, dy);
+          // At full travel the wall clamps nodes before they can overlap the
+          // flush bumper. A shallow contact skin lets resting loads hold it in.
+          if (dist < reach + 0.008) contacted = true;
           if (dist >= reach || dist < 1e-8) continue;
           const nx = dx / dist;
           const ny = dy / dist;
@@ -477,111 +535,139 @@ export class SoftBodyWorld {
           body.py[i] = bumper.y + ny * reach;
           body.contactMask[i] = 1;
           body.touched = true;
-          const inward = bumper.side === 'left' ? -body.vx[i] : body.vx[i];
-          if (inward > 1.2 && !this.bumperHitBodies.has(body.id)) {
-            this.bumperHitBodies.add(body.id);
-            // Input is intentionally cumulative: it takes several solid hits
-            // on one side to drive that bumper fully into the wall.
-            bumper.progress = Math.min(1, bumper.progress + 0.045 + inward * 0.003);
-          }
         }
       }
+      if (contacted) this.bumperContactSides.add(bumper.side);
+    }
+  }
+
+  private updateBumperProgress(dt: number): void {
+    const recovery = 0.08 * dt;
+    const compression = 0.45 * dt;
+    for (const bumper of [this.bumpers.left, this.bumpers.right]) {
+      if (!bumper.enabled) continue;
+      bumper.progress = this.bumperContactSides.has(bumper.side)
+        ? Math.min(1, bumper.progress + compression)
+        : Math.max(0, bumper.progress - recovery);
+    }
+  }
+
+  private readBodyContact(a: SoftBody, ai: number, b: SoftBody, bi: number): number {
+    const bj = (bi + 1) % b.n;
+    const scratch = this.contactScratch;
+    closestOnSegment(a.px[ai], a.py[ai], b.px[bi], b.py[bi], b.px[bj], b.py[bj], scratch);
+    const ex = b.px[bj] - b.px[bi];
+    const ey = b.py[bj] - b.py[bi];
+    const len = Math.hypot(ex, ey);
+    if (len < 1e-8) return Infinity;
+    scratch.nx = ey / len;
+    scratch.ny = -ex / len;
+    const dx = a.px[ai] - scratch.x;
+    const dy = a.py[ai] - scratch.y;
+    if (scratch.t > 0 && scratch.t < 1) return dx * scratch.nx + dy * scratch.ny;
+    // A clamped segment is a vertex feature. Its actual distance matters,
+    // and applying along the point-to-vertex line avoids an artificial couple.
+    const inside = containsPoint(b, a.px[ai], a.py[ai]);
+    const signed = inside ? -scratch.dist : scratch.dist;
+    if (scratch.dist > 1e-8) {
+      scratch.nx = dx / signed;
+      scratch.ny = dy / signed;
+    }
+    return signed;
+  }
+
+  private solveBodyRecovery(): void {
+    if (!this.recoveryPairs.size) return;
+    const margin = this.tuning.contactMargin;
+    for (const [key, { a, b, nx, ny }] of this.recoveryPairs) {
+      let lead = -Infinity;
+      let trail = Infinity;
+      for (let i = 0; i < a.n; i++) lead = Math.max(lead, a.px[i] * nx + a.py[i] * ny);
+      for (let i = 0; i < b.n; i++) trail = Math.min(trail, b.px[i] * nx + b.py[i] * ny);
+      const correction = Math.min(MAX_RECOVERY_PER_PASS, lead - trail + margin);
+      if (correction <= 1e-6) {
+        this.recoveryPairs.delete(key);
+        continue;
+      }
+      const sum = a.n + b.n;
+      const moveA = correction * b.n / sum;
+      const moveB = correction * a.n / sum;
+      for (let i = 0; i < a.n; i++) a.correctBodyContact(i, -nx * moveA, -ny * moveA);
+      for (let i = 0; i < b.n; i++) b.correctBodyContact(i, nx * moveB, ny * moveB);
+      a.touched = true;
+      b.touched = true;
+      this.touchingPairs.add(key);
     }
   }
 
   private solveBodyContacts(): void {
-    // Core no-overlap guard. Node-edge contacts are the detailed membrane
-    // response, but if two fast balloons tunnel into coincident centres there
-    // are no nearby boundary edges left to generate a contact. This very soft
-    // whole-body separation only engages at pathological overlap and gives the
-    // membrane solver a sane starting configuration again.
-    for (let b = 0; b < this.bodies.length; b++) {
-      this.bodies[b].updateCenter();
-    }
-    for (let a = 0; a < this.bodies.length; a++) {
-      const first = this.bodies[a];
-      if (first.merging) continue;
-      for (let b = a + 1; b < this.bodies.length; b++) {
-        const second = this.bodies[b];
-        if (second.merging) continue;
-        const dx = second.centerX - first.centerX;
-        const dy = second.centerY - first.centerY;
-        let dist = Math.hypot(dx, dy);
-        const minDist = (first.radius + second.radius) * 0.78;
-        if (dist >= minDist) continue;
-        let nx = dx;
-        let ny = dy;
-        if (dist < 1e-5) {
-          nx = Math.cos(first.id * 1.7 + second.id * 0.9);
-          ny = Math.sin(first.id * 1.7 + second.id * 0.9);
-          dist = 1;
-        } else {
-          nx /= dist;
-          ny /= dist;
-        }
-        const push = Math.min(0.05, (minDist - dist) * 0.25);
-        for (let i = 0; i < first.n; i++) {
-          first.px[i] -= nx * push;
-          first.py[i] -= ny * push;
-        }
-        for (let i = 0; i < second.n; i++) {
-          second.px[i] += nx * push;
-          second.py[i] += ny * push;
-        }
-        first.updateBounds();
-        second.updateBounds();
-        first.touched = true;
-        second.touched = true;
-        this.touchingPairs.add(this.pairKey(first, second));
-      }
-    }
-
+    this.solveBodyRecovery();
+    const margin = this.tuning.contactMargin;
     for (let ci = 0; ci < this.contactCount; ci++) {
-      const ab = this.nodeBody[ci];
+      const a = this.bodies[this.nodeBody[ci]];
+      const b = this.bodies[this.edgeBody[ci]];
       const ai = this.nodeIndex[ci];
-      const bb = this.edgeBody[ci];
       const bi = this.edgeIndex[ci];
-      const a = this.bodies[ab];
-      const b = this.bodies[bb];
-      if (!a || !b || a.merging || b.merging) continue;
       const bj = (bi + 1) % b.n;
-      closestOnSegment(
-        a.px[ai],
-        a.py[ai],
-        b.px[bi],
-        b.py[bi],
-        b.px[bj],
-        b.py[bj],
-        this.contactScratch,
-      );
-      const ex = b.px[bj] - b.px[bi];
-      const ey = b.py[bj] - b.py[bi];
-      const elen = Math.hypot(ex, ey);
-      if (elen < 1e-8) continue;
-      const orient = this.orientation[bb] || 1;
-      const nx = (orient * ey) / elen;
-      const ny = (orient * -ex) / elen;
-      const signed =
-        (a.px[ai] - this.contactScratch.x) * nx +
-        (a.py[ai] - this.contactScratch.y) * ny;
-      if (signed > this.tuning.contactMargin) continue;
-      const pen = Math.min(0.16, this.tuning.contactMargin - signed);
-      if (pen <= 0) continue;
-      const t = this.contactScratch.t;
-      const denom = 1 + ((1 - t) * (1 - t) + t * t);
-      const corr = pen / denom;
-      a.px[ai] += nx * corr;
-      a.py[ai] += ny * corr;
-      b.px[bi] -= nx * corr * (1 - t);
-      b.py[bi] -= ny * corr * (1 - t);
-      b.px[bj] -= nx * corr * t;
-      b.py[bj] -= ny * corr * t;
-      a.contactMask[ai] = 1;
-      b.contactMask[bi] = 1;
-      b.contactMask[bj] = 1;
+      const signed = this.readBodyContact(a, ai, b, bi);
+      const { nx, ny, t, dist } = this.contactScratch;
+      const penetration = Math.min(MAX_RECOVERY_PER_PASS, margin - signed);
+      if (penetration <= 0 || dist > Math.max(0.14, margin * 2)) continue;
+      const w = 1 - t;
+      const correction = penetration / (1 + w * w + t * t);
+      a.correctBodyContact(ai, nx * correction, ny * correction);
+      b.correctBodyContact(bi, -nx * correction * w, -ny * correction * w);
+      b.correctBodyContact(bj, -nx * correction * t, -ny * correction * t);
       a.touched = true;
       b.touched = true;
-      if (pen > this.stepPenetration) this.stepPenetration = pen;
+      this.touchingPairs.add(this.pairKey(a, b));
+    }
+  }
+
+  private solveBodyContactVelocities(): void {
+    // Stop the bulk closing motion of deeply intersecting pairs while leaving
+    // tangential motion and each body's deformation velocity intact.
+    for (const { a, b, nx, ny } of this.recoveryPairs.values()) {
+      let speedA = 0;
+      let speedB = 0;
+      for (let i = 0; i < a.n; i++) speedA += a.vx[i] * nx + a.vy[i] * ny;
+      for (let i = 0; i < b.n; i++) speedB += b.vx[i] * nx + b.vy[i] * ny;
+      const closing = speedA / a.n - speedB / b.n;
+      if (closing <= 0) continue;
+      const shiftA = closing * b.n / (a.n + b.n);
+      const shiftB = closing * a.n / (a.n + b.n);
+      for (let i = 0; i < a.n; i++) {
+        a.vx[i] -= shiftA * nx;
+        a.vy[i] -= shiftA * ny;
+      }
+      for (let i = 0; i < b.n; i++) {
+        b.vx[i] += shiftB * nx;
+        b.vy[i] += shiftB * ny;
+      }
+    }
+    const margin = this.tuning.contactMargin + 0.008;
+    // Sequential inelastic normal impulses retain tangential compliance and
+    // never add kinetic energy. Only closing relative motion is removed.
+    for (let ci = 0; ci < this.contactCount; ci++) {
+      const a = this.bodies[this.nodeBody[ci]];
+      const b = this.bodies[this.edgeBody[ci]];
+      const ai = this.nodeIndex[ci];
+      const bi = this.edgeIndex[ci];
+      const bj = (bi + 1) % b.n;
+      const signed = this.readBodyContact(a, ai, b, bi);
+      const { nx, ny, t, dist } = this.contactScratch;
+      if (signed > margin || dist > Math.max(0.14, margin * 2)) continue;
+      const w = 1 - t;
+      const normalVelocity = (a.vx[ai] - w * b.vx[bi] - t * b.vx[bj]) * nx
+        + (a.vy[ai] - w * b.vy[bi] - t * b.vy[bj]) * ny;
+      if (normalVelocity >= 0) continue;
+      const impulse = -normalVelocity / (1 + w * w + t * t);
+      a.vx[ai] += nx * impulse;
+      a.vy[ai] += ny * impulse;
+      b.vx[bi] -= nx * impulse * w;
+      b.vy[bi] -= ny * impulse * w;
+      b.vx[bj] -= nx * impulse * t;
+      b.vy[bj] -= ny * impulse * t;
     }
   }
 
