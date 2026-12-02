@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
@@ -26,13 +27,10 @@ export default defineConfig({
   build: {
     target: 'es2020',
     assetsInlineLimit: 0,
-    chunkSizeWarningLimit: 3500,
     rollupOptions: {
-      output: {
-        manualChunks: {
-          three: ['three'],
-          rapier: ['@dimforge/rapier3d-compat'],
-        },
+      input: {
+        game: resolve(__dirname, 'index.html'),
+        lab: resolve(__dirname, 'lab.html'),
       },
     },
   },

@@ -28,13 +28,13 @@
       <div class="boot-cover" id="bootCover" aria-hidden="true">
         <span class="boot-blob"></span>
         <span class="boot-title">JELLY BLOOM</span>
-        <span class="boot-text">正在唤醒柔软果冻…</span>
+        <span class="boot-text">正在给水球装满水…</span>
       </div>
 
       <div class="shell" id="shell">
         <header class="hud" id="hud">
           <div class="hud-top">
-            <div class="brand" aria-label="JELLY BLOOM 果冻花园">
+            <div class="brand" aria-label="JELLY BLOOM 水球花园">
               <span class="brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 48 48" fill="none">
                   <path
@@ -55,7 +55,7 @@
               </span>
               <span class="brand-copy">
                 <span class="brand-title">JELLY BLOOM</span>
-                <span class="brand-sub">果冻花园</span>
+                <span class="brand-sub">水球花园</span>
               </span>
             </div>
             <div class="hud-actions">
@@ -86,7 +86,7 @@
               <strong class="score-value score-value-small" id="best">0</strong>
             </div>
             <div class="score-card score-max">
-              <span class="score-label">MAX JELLY</span>
+              <span class="score-label">MAX WATER</span>
               <span class="max-badge">
                 <span class="max-jelly-dot" id="bestJellyDot" aria-hidden="true"></span>
                 <strong id="bestLevel">2</strong>
@@ -96,7 +96,7 @@
         </header>
 
         <main class="stage" id="stage" aria-label="游戏区域">
-          <canvas id="game-canvas" aria-label="3D 果冻合成游戏画布"></canvas>
+          <canvas id="game-canvas" aria-label="2D 充水软体合成游戏画布"></canvas>
           <div class="stage-grain" aria-hidden="true"></div>
 
           <div class="stage-ui" id="stageUI">
@@ -125,14 +125,14 @@
 
             <div class="floating-scores" id="floatingScores" aria-hidden="true"></div>
             <div class="levelup-ribbon" id="levelUpRibbon" aria-live="polite">
-              <span>NEW JELLY</span><b id="newJellyLevel">32</b>
+              <span>NEW WATER</span><b id="newJellyLevel">32</b>
             </div>
           </div>
         </main>
 
         <footer class="dock" id="dock">
           <div class="dock-inner">
-            <div class="queue" aria-label="待投放果冻">
+            <div class="queue" aria-label="待投放水球">
               <div class="queue-item queue-current">
                 <span class="queue-tag">NOW</span>
                 <div class="jelly-chip jelly-chip-current" id="currentJelly">
@@ -153,7 +153,7 @@
             </div>
 
             <div class="tools" aria-label="道具">
-              <button class="tool-btn" id="toolShake" type="button" aria-label="轻摇果冻，剩余 3 次">
+              <button class="tool-btn" id="toolShake" type="button" aria-label="轻摇水球，剩余 3 次">
                 <span class="tool-icon">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M4.2 7.4c-1.1 4.8 1.8 9.5 6.5 10.7M6.2 4.6c1.3-.3 2.6-.4 3.9-.2" />
@@ -165,7 +165,7 @@
                 <span class="tool-name">轻摇</span>
                 <span class="tool-count" id="shakeCount">3</span>
               </button>
-              <button class="tool-btn" id="toolSwap" type="button" aria-label="交换当前与下一个果冻，剩余 3 次">
+              <button class="tool-btn" id="toolSwap" type="button" aria-label="交换当前与下一个水球，剩余 3 次">
                 <span class="tool-icon">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M4 8h13.5M14 4.5 17.5 8 14 11.5" />
@@ -179,7 +179,7 @@
           </div>
           <div class="dock-caption">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="dockCaption">轻轻放下，让相同果冻相遇</span>
+            <span id="dockCaption">轻轻放下，让相同水球相遇</span>
             <span class="desktop-keys" aria-hidden="true">← → 瞄准 · 空格投放 · P 暂停</span>
           </div>
         </footer>
@@ -202,7 +202,7 @@
         <div class="start-content">
           <div class="eyebrow start-eyebrow">
             <span></span>
-            A TACTILE MERGE ODYSSEY
+            A TACTILE WATER MERGE ODYSSEY
             <span></span>
           </div>
           <h1 class="start-logo" aria-label="Jelly Bloom">
@@ -212,7 +212,7 @@
               <i></i><i></i><i></i><i></i><b></b>
             </span>
           </h1>
-          <p class="start-tagline">指尖轻放，让柔软相遇<br />合成属于你的果冻花园</p>
+          <p class="start-tagline">指尖轻放，让装满水的小宇宙<br />合成属于你的水球花园</p>
 
           <div class="start-lineup" id="startLineup" aria-hidden="true"></div>
 
@@ -231,7 +231,7 @@
             </span>
             <span class="start-meta-divider" aria-hidden="true"></span>
             <span class="start-meta-item">
-              <span>最高果冻</span>
+              <span>最高水球</span>
               <strong id="startBestLevel">2</strong>
             </span>
           </div>
@@ -261,7 +261,7 @@
 
           <p class="start-footnote"><span></span>拖动 · 松手 · 合成 · 连锁<span></span></p>
         </div>
-        <div class="start-version">JELLY BLOOM · 3D SOFT MERGE</div>
+        <div class="start-version">JELLY BLOOM · 2D WATER BALLOON PHYSICS · <a href="./lab.html">SOFTBODY LAB</a></div>
       </section>
 
       <section class="screen pause-screen" id="screenPause" aria-label="暂停界面" aria-hidden="true">
@@ -272,11 +272,11 @@
           </span>
           <span class="eyebrow">TAKE A SWEET BREATH</span>
           <h2 class="dialog-title" id="pauseTitle">暂停中</h2>
-          <p class="dialog-sub">果冻们正在玻璃罐里小憩。</p>
+          <p class="dialog-sub">水球们正在玻璃罐里，等你回来。</p>
 
           <div class="dialog-stats">
             <span><small>当前分数</small><b id="pauseScore">0</b></span>
-            <span><small>最高果冻</small><b id="pauseBestLevel">2</b></span>
+            <span><small>最高水球</small><b id="pauseBestLevel">2</b></span>
           </div>
 
           <div class="settings-list">
@@ -334,14 +334,14 @@
             <span class="spill-drop"></span>
           </div>
           <span class="eyebrow">THE JAR IS FULL</span>
-          <h2 class="dialog-title" id="gameoverTitle">果冻满溢啦</h2>
+          <h2 class="dialog-title" id="gameoverTitle">水球满溢啦</h2>
           <div class="record-badge" id="newRecordBadge">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m12 3 2.6 5.6 6.1.8-4.5 4.3 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8L12 3Z" />
             </svg>
             新纪录！
           </div>
-          <p class="dialog-sub" id="gameoverSub">再柔软的果冻，也有装不下的时候。</p>
+          <p class="dialog-sub" id="gameoverSub">再能装的水球，也有溢出来的时候。</p>
 
           <div class="final-score">
             <span>本局得分</span>
@@ -349,7 +349,7 @@
           </div>
           <div class="final-grid">
             <span><small>历史最高</small><b id="finalBest">0</b></span>
-            <span><small>最高果冻</small><b id="finalBestLevel">2</b></span>
+            <span><small>最高水球</small><b id="finalBestLevel">2</b></span>
             <span><small>合成次数</small><b id="finalMerges">0</b></span>
           </div>
 
@@ -364,12 +364,12 @@
       </section>
 
       <div class="rotate-hint" aria-hidden="true">
-        <span>为了更舒服的果冻体验</span>
+        <span>为了更舒服的水球体验</span>
         <strong>请竖屏游玩</strong>
       </div>
     </div>
 
-    <noscript>请开启 JavaScript 来进入果冻花园。</noscript>
+    <noscript>请开启 JavaScript 来进入水球花园。</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

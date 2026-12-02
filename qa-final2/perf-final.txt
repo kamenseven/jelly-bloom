@@ -1,0 +1,8 @@
+﻿JELLY BLOOM / SoftBody Lab - final performance capture
+Environment: Microsoft Edge headless, Intel UHD 620 class, 390x844 CSS, canvas DPR 1.5
+Simulation: 28 nodes, 1/60 fixed step, 2 substeps, 6 iterations (4 at 20 bodies), sequential fill
+Sampled: 4s average after 1.6s settle
+
+5 bodies: avg 50.2 FPS (steady ~60); step 0.90ms; detect 0.20ms; solve 0.70ms; render 0.90ms; area 0.082%; penetration 0
+10 bodies: avg 55.2 FPS (steady ~60); step 3.20ms; detect 0.60ms; solve 2.40ms; render 0.90ms; area 0.110%; penetration 0
+20 bodies: avg 39.1 FPS (steady ~42); step 3.30ms; detect 0.90ms; solve 2.10ms; render 1.00ms; area 0.343%; penetration 0.00019u

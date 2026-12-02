@@ -1,18 +1,18 @@
-# JELLY BLOOM · 果冻花园
+# JELLY BLOOM · 水球花园
 
-An original 3D jelly-merging puzzle game built for mobile browsers.
+An original **2D water-balloon soft-body merge game** built for mobile browsers.
+The jar is a Canvas 2D stage; every balloon is a closed XPBD membrane filled with
+a low-dimensional liquid-inertia proxy.
 
-**Play now → https://kamenseven.github.io/jelly-bloom/**
+- **Play the game → <https://kamenseven.github.io/jelly-bloom/>**
+- **Open the SoftBody Lab → <https://kamenseven.github.io/jelly-bloom/lab.html>**
+- **Source → <https://github.com/kamenseven/jelly-bloom>**
 
-The public build is served from the `gh-pages` branch via GitHub Pages.
+![Start screen](qa-final2/game-start.png)
 
-Drag, release, and let soft candy collide. Equal jellies fuse into a bigger,
-brighter jelly. Keep the glass jar below the danger line and chase the highest
-candy tier.
+![Gameplay pile](qa-final2/game-pile.png)
 
-![JELLY BLOOM start screen](qa/hero-start.png)
-
-![JELLY BLOOM gameplay](qa/hero-game.png)
+![SoftBody Lab](qa-final2/lab-stack-hero.png)
 
 ## Run it
 
@@ -21,86 +21,141 @@ pnpm install
 pnpm dev
 ```
 
-Open the printed URL — on a phone, connect to the same Wi‑Fi and use the
-Network URL (the dev server listens on `0.0.0.0`).
-
-Production build:
+Open the printed URL. On a phone connected to the same Wi‑Fi, use Vite's Network
+URL (the dev server binds `0.0.0.0`).
 
 ```bash
-pnpm build
-pnpm preview
+pnpm build      # tsc --noEmit && vite build (game + lab)
+pnpm preview    # serve the production build
 ```
 
-Requires a WebGL 2 capable browser (modern Safari / Chrome / Edge / Firefox).
+No WebGL or Rapier runtime is required. Canvas 2D and ES2020 are the only
+browser capabilities the game needs.
 
 ## Controls
 
 - **Touch / mouse:** drag left or right to aim, release to drop.
-- **Keyboard:** `←` / `→` to aim, `Space` / `Enter` to drop, `P` or `Esc` to
-  pause, `Esc` to resume / leave the game-over screen.
-- **Tools:** one soft shake to loosen the pile, one exchange to swap the
-  current and next candy.
+- **Keyboard:** `←` / `→` aim, `Space` drop, `P` or `Esc` pause/resume.
+- **Tools:** soft shake (3 charges) or swap the current/next balloon (3 charges).
+- **Lab:** press and drag on the canvas to squeeze a water balloon; scenario
+  buttons 01–06 and the stress buttons 5/10/20 are below/next to the stage.
 
-## Features
+## What is implemented
 
-- Original procedural 3D jellies with layered candy colour, fake subsurface
-  scattering, clearcoat reflections, a studio-window glint, subtle surface
-  wobble, and level-specific rainbow / pearl treatments.
-- Real Rapier 3D rigid bodies with impact squish, spring recovery, bouncy
-  collisions, and careful anti-double-merge / chain-merge state handling.
-- Twelve progressive colour tiers from blush pink `2` to a cosmic `2048`.
-- Merge choreography: two ghost jellies kiss at the centre, a flash and a
-  shockwave bloom, then the new jelly pops in.
-- Combo multipliers, escalating chain feedback, floating scores and a
-  persistent best score / highest jelly record.
-- Glass container with frosted back glass, real soft shadows, danger line,
-  dreamy bokeh backdrop, and an etched house mark.
-- Complete game flow: start, gameplay, pause, settings, game over, restart,
-  home, records saved to `localStorage`.
-- Responsive portrait-first layout, a compact landscape layout, safe-area
-  support, pointer + keyboard input, and no page scroll while playing.
-- Adaptive performance: DPR, shadow resolution and transmission resolution
-  scale down smoothly on slower GPUs.
-- All SFX and the ambient music bed are synthesized at runtime with the Web
-  Audio API; no third-party sounds are used.
+### The water-balloon physics
+
+- 28-node closed 2D membrane per balloon, TypedArray state, fixed 1/60 s step,
+  2 substeps, 4–6 XPBD iterations.
+- Edge-length and second-difference bending constraints for a soft film.
+- Global Shoelace area constraint preserving the water volume proxy.
+- Uniform edge-distributed internal pressure so balloons inflate and retain a
+  rounded water-filled shape without net momentum drift.
+- A virtual liquid centroid with spring/damper dynamics, contact-triggered
+  inertia, a gravitational dead-band, and radial dipole deformation that moves
+  the **external contour** (not just an internal decoration).
+- Node-edge contour collisions against the jar and other balloons, an edge
+  spatial hash, a core safety guard, node/edge self-collision guards, contact
+  damping and post-solve penetration metrics.
+- Fixed-winding area solver plus last-resort numerical sanitisation; a folded
+  frame cannot flip the solver into an explosion.
+
+### The game
+
+- Drag aiming, landing preview, live ghost balloon and water film highlights.
+- Equal-tier merging with anti-double-merge locks, midpoint spawn, visual pop,
+  chain multipliers, floating score and highest-water record.
+- All original game flow preserved: start, pause, settings, game over, restart,
+  home, persisted best score/tier, touch controls, tools, audio and haptics.
+- Complete 2D glass jar, danger line, merge droplets/rings/flashes, aim
+  trajectory and adaptive lite shading for dense piles.
+- Synthesized Web Audio SFX/music; no external audiovisual assets.
+
+### The independent SoftBody Lab
+
+Six required tests are built into `lab.html`:
+
+1. free fall and landing
+2. local squeeze (press/drag)
+3. rapid movement and wall stop (liquid inertia)
+4. two-ball collision
+5. multi-ball stacking
+6. continuous kneading
+
+It also has live telemetry, adjustable compliance/liquid/iteration sliders,
+node/edge debug drawing, and sequential 5/10/20-body stress tests.
+
+## Physics documentation
+
+- [2D water-balloon architecture](docs/PHYSICS.md) — equations, solver,
+  collisions, liquid proxy, limits.
+- [Performance measurements](docs/PERFORMANCE.md) — 5/10/20 results, hardware,
+  measurement method and optimisation log.
+- [Test results](docs/TESTING.md) — six lab scenarios and game integration checks.
 
 ## Architecture
 
 ```text
 src/
-  core/        Game, fixed-step game loop, scene manager, save store
-  physics/     Rapier world wrapper, container colliders, candy bodies
-  entities/    JellyBall (body + soft-body presentation layer)
-  rendering/   procedural textures, jelly shader/material, glass jar,
-               studio environment, effects pools, aim indicator
-  gameplay/    run controller, merge rules, scoring, input, state machine
+  softbody/    SoftBody.ts, SoftBodyWorld.ts, SpatialHash.ts,
+               SoftBodyConfig.ts, WaterVisuals.ts, LabApp.ts
+  game2d/      Game2D.ts, SoftGameController.ts, SoftGameRenderer.ts
+  config/      level palettes, radii and scoring values
+  core/        SaveStore (localStorage)
+  gameplay/    GameState, ScoreManager
   ui/          HUD, start/pause/game-over screens, settings
   audio/       Web Audio synthesizer
-  config/      level palettes, radii, camera and gameplay tuning
+  utils/       colour/math helpers
+lab.html       independent SoftBody Lab entry point
+docs/          physics, performance and test notes
+tools/         Playwright QA and performance scripts
 ```
 
-The physics world owns only colliders. Visual softness (directional squash,
-wobble, pop, labels, particles) listens to physics and never feeds back into
-the simulation. Temporary effects are pooled; jelly visuals are recycled.
+Game logic and rendering are separate: `SoftBodyWorld` never imports Canvas or
+DOM, and the renderer only reads the live node arrays. `SoftGameController`
+bridges the preserved merge/scoring/danger rules to the new 2D world.
+
+## Performance snapshot
+
+Mobile-emulated headless Edge, 390 × 844 CSS, DPR 1.5, Intel UHD 620 class host:
+
+| Balloons | Avg FPS | Area error | Residual penetration |
+|---:|---:|---:|---:|
+| 5 | ~50 (steady 60) | 0.08% | 0 |
+| 10 | ~55 (steady 60) | 0.11% | 0 |
+| 20 | ~39–42 | 0.34% | 0.0002 u |
+
+The 20-body stress mode is the current ceiling and is not locked at 60 FPS on
+this host. Full method, timings and caveats are in
+[PERFORMANCE.md](docs/PERFORMANCE.md).
+
+## Known issues / next steps
+
+- 20-body stress averages ~39–42 FPS on the supplied headless hardware; actual
+  phone thermal/perf testing is still required.
+- Contact is node-edge plus a core rescue; it is not an exact edge-edge manifold.
+  Very fast impacts still rely on 2 substeps and the core safeguard.
+- Self-collision is a lightweight crossing guard, not a full self-contact solver.
+- The merge abstraction follows the level size curve rather than conserving
+  exact combined water volume between tiers.
+- The old 3D presentation and its Three.js/Rapier dependencies are gone; the
+  repo is now a Canvas 2D application. Remaining next steps: a proper sleep
+  state for settled bodies, swept collisions and real-device quality tuning.
 
 ## Credits & originality
 
-- Game design, code, procedural textures, geometry, UI and sound are original
-  for this project. No existing game's code, art, UI, logo, or audio was copied.
+- Game design, code, procedural visuals, UI and sound are original for this
+  project. No existing game's code, art, UI, logo or audio was copied.
 - Display font: **Fredoka** by Milena Brandão / Hafontia, used under the SIL
   Open Font License (`src/assets/fonts/OFL-Fredoka.txt`).
-- Libraries: Three.js, Rapier 3D, GSAP, Vite, TypeScript.
+- Libraries: **GSAP**, Vite, TypeScript. Physics, collisions and rendering are
+  implemented here; no external fluid/FEM library is used.
+- Research references: Matthias Müller et al., *XPBD: Position-Based Simulation
+  of Compliant Constrained Dynamics* (<https://mmacklin.com/xpbd.pdf>) and the
+  Balloonatics project (<https://github.com/Timiodon/Balloonatics>) as
+  conceptual background only.
 
 ## QA artifacts
 
-Development QA scripts live in `tools/`; screenshots from the latest pass are
-in `qa/`. They are not part of the production bundle. The latest hardware-run
-checks covered a 390×844 touch viewport, 320×568, landscape 844×390, real
-touch drags, pause/settings, danger-line overflow, restart/home, full reload
-persistence, a 28-jelly stress board at ~57 fps on an Intel UHD 620, and a
-clean production build with no console errors.
-
-## Browser support
-
-Built for iPhone 14+ and modern Android browsers. Requires WebGL 2 and
-`100dvh` / safe-area-inset support (iOS 15.4+, current Chrome / Edge).
+`tools/` contains the Playwright checks and performance harness. Final
+screenshots live in `qa-final2/`; the lab's six scenarios and the game's final
+screens are captured at a 390 × 844 mobile viewport or the desktop lab viewport.

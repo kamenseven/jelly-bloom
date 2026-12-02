@@ -329,11 +329,11 @@ export class HUD {
     this.dangerMeter.classList.toggle('is-visible', clamped > 0.02);
     this.dangerFill.style.width = `${Math.min(100, clamped * 100)}%`;
     if (clamped > 0.55) {
-      this.dockCaption.textContent = '罐子快满了，快合成更大的果冻！';
+      this.dockCaption.textContent = '玻璃缸快满了，快合成更大的水球！';
     } else if (clamped > 0.22) {
       this.dockCaption.textContent = '接近危险线了，注意投掷位置';
     } else if (clamped <= 0.03 && this.interactionEnabled) {
-      this.dockCaption.textContent = '轻轻放下，让相同果冻相遇';
+      this.dockCaption.textContent = '轻轻放下，让相同水球相遇';
     }
   }
 

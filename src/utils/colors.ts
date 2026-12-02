@@ -1,8 +1,13 @@
-import { Color } from 'three';
-
 export function hexToRgb(hex: string): [number, number, number] {
-  const c = new Color(hex);
-  return [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
+  let value = hex.replace('#', '').trim();
+  if (value.length === 3) {
+    value = value
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  }
+  const parsed = Number.parseInt(value || '000000', 16);
+  return [(parsed >> 16) & 255, (parsed >> 8) & 255, parsed & 255];
 }
 
 export function rgba(hex: string, alpha: number): string {
@@ -11,10 +16,11 @@ export function rgba(hex: string, alpha: number): string {
 }
 
 export function mixHex(a: string, b: string, t: number): string {
-  const ca = new Color(a);
-  const cb = new Color(b);
-  ca.lerp(cb, t);
-  return `#${ca.getHexString()}`;
+  const ca = hexToRgb(a);
+  const cb = hexToRgb(b);
+  const clamped = Math.min(1, Math.max(0, t));
+  const c = ca.map((value, index) => Math.round(value + (cb[index] - value) * clamped));
+  return `#${c.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
 }
 
 export function lighten(hex: string, amount: number): string {
@@ -22,7 +28,7 @@ export function lighten(hex: string, amount: number): string {
 }
 
 export function darken(hex: string, amount: number): string {
-  return mixHex(hex, '#25152b', amount);
+  return mixHex(hex, '#21162b', amount);
 }
 
 export function clamp(value: number, min: number, max: number): number {

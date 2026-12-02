@@ -155,57 +155,11 @@ export function getLevel(value: number): JellyLevel {
   return level;
 }
 
-// A slightly downward "peek into a glass terrarium" angle.
-const CAMERA_PITCH = 0.43;
-
+/** Scoring values shared by the 2D game. World tuning lives in softbody/. */
 export const GAME_CONFIG = {
-  container: {
-    innerWidth: 4.9,
-    innerHeight: 5.2,
-    innerDepth: 2.15,
-    bottomY: 0.25,
-    rimY: 5.45,
-    dangerY: 2.6,
-    outerPadding: 0.16,
-    cornerRadius: 0.62,
-  },
-  physics: {
-    gravity: -19.5,
-    fixedStep: 1 / 60,
-    maxSubSteps: 4,
-    solverIterations: 8,
-    maxBalls: 36,
-  },
-  camera: {
-    fov: 36,
-    pitch: CAMERA_PITCH,
-    targetY: 2.9,
-    contentHalfWidth: 2.95,
-    contentTop: 7.0,
-    contentBottom: -0.55,
-    minDistance: 10.5,
-    maxDistance: 24,
-  },
-  spawn: {
-    y: 6.2,
-    initialVy: -1.2,
-    cooldownMs: 430,
-    dropCoyoteMs: 90,
-    maxAimTilt: 0.1,
-  },
-  danger: {
-    graceSeconds: 0.9,
-    buildSeconds: 1.8,
-    recoverSeconds: 1.6,
-    warningTop: 2.15,
-  },
   scoring: {
     chainWindowMs: 1100,
     chainStep: 0.25,
-  },
-  tools: {
-    shakeCharges: 3,
-    swapCharges: 3,
   },
 } as const;
 

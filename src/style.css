@@ -1965,6 +1965,14 @@ svg {
   background: rgba(134, 98, 141, 0.2);
 }
 
+.start-version a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(143, 106, 232, 0.4);
+  text-underline-offset: 3px;
+  pointer-events: auto;
+}
+
 .start-version {
   position: absolute;
   z-index: 3;

@@ -1,9 +1,9 @@
 {
   "name": "jelly-bloom",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "Jelly Bloom - an original 3D jelly merging puzzle game",
+  "description": "Jelly Bloom - a 2D water-balloon soft-body merge game",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
@@ -11,12 +11,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.21.0",
-    "gsap": "^3.15.1",
-    "three": "^0.187.0"
+    "gsap": "^3.15.1"
   },
   "devDependencies": {
-    "@types/three": "^0.187.0",
     "playwright-core": "^1.65.2",
     "typescript": "~5.9.3",
     "vite": "^7.1.0"

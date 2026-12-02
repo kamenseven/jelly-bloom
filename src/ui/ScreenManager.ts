@@ -101,13 +101,13 @@ export class ScreenManager {
     this.ready = ready;
     this.startButton.disabled = !ready;
     if (ready && !this.startBusy) this.startButtonLabel.textContent = '开始游戏';
-    else if (!ready) this.startButtonLabel.textContent = '正在唤醒果冻…';
+    else if (!ready) this.startButtonLabel.textContent = '正在给水球装满水…';
   }
 
   private setStartBusy(busy: boolean): void {
     this.startBusy = busy;
     this.startButton.disabled = busy || !this.ready;
-    this.startButtonLabel.textContent = busy ? '正在搅拌果冻…' : '开始游戏';
+    this.startButtonLabel.textContent = busy ? '正在灌满水球…' : '开始游戏';
   }
 
   resetStartButton(): void {
@@ -164,8 +164,8 @@ export class ScreenManager {
     this.finalMerges.textContent = numberFormatter.format(stats.merges);
     this.newRecordBadge.hidden = !stats.isNewRecord;
     this.gameoverSub.textContent = stats.isNewRecord
-      ? '漂亮！这是你新的最高分，果冻们为你骄傲。'
-      : '再柔软的果冻，也有装不下的时候。';
+      ? '漂亮！这是你新的最高分，水球们为你骄傲。'
+      : '再能装的水球，也有溢出来的时候。';
     this.open(this.gameoverScreen);
   }
 

@@ -1,13 +1,15 @@
 import './style.css';
-import { Game } from './core/Game';
+import { Game2D } from './game2d/Game2D';
 
 const bootstrap = async (): Promise<void> => {
-  const game = new Game();
-  await game.init();
-
-  // A tiny live handle for local visual QA without polluting production builds.
+  try {
+    await document.fonts.ready;
+  } catch {
+    // The game works with the system font if the bundled font is unavailable.
+  }
+  const game = new Game2D();
   if (import.meta.env.DEV) {
-    (window as unknown as { __JELLY_GAME__: Game }).__JELLY_GAME__ = game;
+    (window as unknown as { __JELLY_GAME__: Game2D }).__JELLY_GAME__ = game;
   }
 };
 
@@ -18,6 +20,7 @@ void bootstrap().catch((error) => {
   const fallback = document.createElement('div');
   fallback.className = 'webgl-fallback';
   fallback.style.zIndex = '400';
-  fallback.innerHTML = '<div><strong>果冻融化了…</strong>请刷新页面再试一次。</div>';
+  fallback.innerHTML =
+    '<div><strong>水球花园暂时没有装满</strong>请刷新页面再试一次，或换一个支持 Canvas 2D 的浏览器。</div>';
   app.appendChild(fallback);
 });
