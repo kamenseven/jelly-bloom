@@ -45,7 +45,7 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   areaCompliance: 1.8e-6,
   airDamping: 0.009,
   wallDamping: 0.16,
-  contactDamping: 0.32,
+  contactDamping: 0.45,
   floorFriction: 0,
   maxNodeSpeed: 30,
   wallMargin: 0.012,
@@ -63,11 +63,11 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
 /** Game world layout (2D coordinates: x centred, y grows downward). */
 export const WATER_GAME = {
   container: {
-    innerWidth: 5.0,
+    innerWidth: 6.3,
     innerHeight: 7.15,
     topY: 0,
     floorY: 7.15,
-    outerWidth: 5.42,
+    outerWidth: 6.66,
     outerBottom: 7.5,
     cornerRadius: 0.52,
     dangerY: 4.55,

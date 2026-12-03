@@ -58,9 +58,9 @@ export class HUD {
   private combo = byId('comboBanner');
   private comboValue = byId('comboValue');
   private toast = byId('stageToast');
-  private dangerVignette = byId('dangerVignette');
-  private dangerMeter = byId('dangerMeter');
-  private dangerFill = byId('dangerMeterFill');
+  private bumperPanel = byId('bumperPanel');
+  private bumperFillLeft = byId('bumperFillLeft');
+  private bumperFillRight = byId('bumperFillRight');
   private floating = byId('floatingScores');
   private levelUpRibbon = byId('levelUpRibbon');
   private newJellyLevel = byId('newJellyLevel');
@@ -302,13 +302,15 @@ export class HUD {
     level: JellyLevel,
     chain: number,
   ): void {
-    if (this.floating.children.length > 9) {
-      this.floating.firstElementChild?.remove();
-    }
+    // The external feed is a single readout; replacing avoids unreadable
+    // overlap when a quick chain produces several merge rewards at once.
+    this.floating.replaceChildren();
     const el = document.createElement('div');
     el.className = 'float-score';
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
+    el.style.left = '50%';
+    el.style.top = '54%';
+    void x;
+    void y;
     el.style.setProperty('--fs-deep', level.deep);
     el.textContent = `+${this.format(points)}`;
     if (chain >= 2) {
@@ -321,13 +323,13 @@ export class HUD {
     el.addEventListener('animationend', () => el.remove(), { once: true });
   }
 
-  setDanger(level: number): void {
-    const clamped = Math.max(0, Math.min(1, level));
-    this.dangerVignette.style.setProperty('--danger', String(clamped * 0.72));
-    this.dangerVignette.style.opacity = clamped > 0.001 ? '1' : '0';
-    this.dangerVignette.classList.toggle('is-danger', clamped > 0.22);
-    this.dangerMeter.classList.toggle('is-visible', clamped > 0.02);
-    this.dangerFill.style.width = `${Math.min(100, clamped * 100)}%`;
+  setDanger(left: number, right = 0): void {
+    const l = Math.max(0, Math.min(1, left));
+    const r = Math.max(0, Math.min(1, right));
+    const clamped = Math.max(l, r);
+    this.bumperFillLeft.style.width = `${l * 100}%`;
+    this.bumperFillRight.style.width = `${r * 100}%`;
+    this.bumperPanel.classList.toggle('is-critical', clamped > 0.72);
     if (clamped > 0.55) {
       this.dockCaption.textContent = '两侧挡板快被挤进去了，别再撞它们！';
     } else if (clamped > 0.22) {
@@ -338,9 +340,9 @@ export class HUD {
   }
 
   pulseDanger(): void {
-    this.dangerVignette.classList.remove('is-danger');
-    void this.dangerVignette.offsetWidth;
-    this.dangerVignette.classList.add('is-danger');
+    this.bumperPanel.classList.remove('is-pulsing');
+    void this.bumperPanel.offsetWidth;
+    this.bumperPanel.classList.add('is-pulsing');
   }
 
   get maxLevel(): JellyLevel {

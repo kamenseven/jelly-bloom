@@ -74,8 +74,13 @@ export class SoftGameRenderer {
   private scale = 1;
   private originX = 0;
   private originY = 0;
-  private readonly viewLeft = -3.1;
-  private readonly viewRight = 3.1;
+  private readonly viewLeft = -3.2;
+  private readonly viewRight = 3.2;
+  private readonly glassLeft = -3.16;
+  private readonly glassRight = 3.16;
+  private readonly glassTop = 0.02;
+  private readonly glassFloor = 7.2;
+  private readonly glassRadius = 0.52;
   private readonly viewTop = -1.95;
   private readonly viewBottom = 8.02;
 
@@ -365,12 +370,12 @@ export class SoftGameRenderer {
     this.drawGlassBack(ctx);
     this.setBgWorldTransform(ctx);
     // A faint horizon glow at the jar base.
-    const baseGlow = ctx.createRadialGradient(0, 7.45, 0, 0, 7.45, 3.1);
+    const baseGlow = ctx.createRadialGradient(0, 7.45, 0, 0, 7.45, 3.65);
     baseGlow.addColorStop(0, 'rgba(255,255,255,0.5)');
     baseGlow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = baseGlow;
     ctx.beginPath();
-    ctx.ellipse(0, 7.5, 2.95, 0.45, 0, 0, TAU);
+    ctx.ellipse(0, 7.5, 3.45, 0.45, 0, 0, TAU);
     ctx.fill();
   }
 
@@ -386,11 +391,11 @@ export class SoftGameRenderer {
   }
 
   private drawGlassBack(ctx: CanvasRenderingContext2D): void {
-    const left = -2.71;
-    const right = 2.71;
-    const top = 0.02;
-    const floor = 7.2;
-    const radius = 0.52;
+    const left = this.glassLeft;
+    const right = this.glassRight;
+    const top = this.glassTop;
+    const floor = this.glassFloor;
+    const radius = this.glassRadius;
     // Slight outer bloom.
     ctx.save();
     ctx.shadowColor = 'rgba(167, 115, 183, 0.12)';
@@ -428,17 +433,17 @@ export class SoftGameRenderer {
     water.addColorStop(1, 'rgba(255, 215, 237, 0)');
     ctx.fillStyle = water;
     ctx.beginPath();
-    ctx.ellipse(0, 6.9, 2.72, 1.05, 0, 0, TAU);
+    ctx.ellipse(0, 6.9, (right - left) * 0.48, 1.05, 0, 0, TAU);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 0.02;
     for (let i = 0; i < 5; i++) {
       ctx.beginPath();
-      ctx.ellipse(-1.15 + i * 0.58, 6.95, 0.5 + i * 0.06, 0.09, 0, 0, TAU);
+      ctx.ellipse(left + 0.8 + i * 0.95, 6.95, 0.5 + i * 0.06, 0.09, 0, 0, TAU);
       ctx.stroke();
     }
     for (let i = 0; i < 9; i++) {
-      const x = -2.15 + ((i * 1.71) % 4.3);
+      const x = left + 0.35 + ((i * 1.71) % (right - left - 0.7));
       const y = 1.2 + ((i * 2.37) % 4.7);
       ctx.strokeStyle = `rgba(255,255,255,${0.08 + (i % 3) * 0.025})`;
       ctx.lineWidth = 0.011;
@@ -449,7 +454,7 @@ export class SoftGameRenderer {
     // back-wall vertical highlights
     ctx.strokeStyle = 'rgba(255,255,255,0.28)';
     ctx.lineWidth = 0.028;
-    for (const x of [-2.4, 2.4]) {
+    for (const x of [left + 0.3, right - 0.3]) {
       ctx.beginPath();
       ctx.moveTo(x, 0.65);
       ctx.lineTo(x, 6.45);
@@ -463,13 +468,13 @@ export class SoftGameRenderer {
     base.addColorStop(0.45, 'rgba(255,226,237,0.7)');
     base.addColorStop(1, 'rgba(210,183,231,0.7)');
     ctx.fillStyle = base;
-    this.roundRectPath(ctx, -2.97, 7.22, 5.94, 0.22, 0.11);
+    this.roundRectPath(ctx, left - 0.15, 7.22, right - left + 0.3, 0.22, 0.11);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.76)';
     ctx.lineWidth = 0.018;
     ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.42)';
-    this.roundRectPath(ctx, -3.06, 7.41, 6.12, 0.12, 0.06);
+    this.roundRectPath(ctx, left - 0.24, 7.41, right - left + 0.48, 0.12, 0.06);
     ctx.fill();
 
     // Top rim and lip.
@@ -626,11 +631,11 @@ export class SoftGameRenderer {
   }
 
   private drawFrontGlass(ctx: CanvasRenderingContext2D, time: number, danger: number): void {
-    const left = -2.71;
-    const right = 2.71;
-    const top = 0.02;
-    const floor = 7.2;
-    const radius = 0.52;
+    const left = this.glassLeft;
+    const right = this.glassRight;
+    const top = this.glassTop;
+    const floor = this.glassFloor;
+    const radius = this.glassRadius;
     ctx.save();
     // Front pane outline and a wet inner edge.
     this.roundRectPath(ctx, left, top, right - left, floor - top, radius);
@@ -643,7 +648,7 @@ export class SoftGameRenderer {
     this.roundRectPath(ctx, left, top, right - left, floor - top, radius);
     ctx.clip();
     // Diagonal sheen.
-    const sheen = ctx.createLinearGradient(-2.2, 0, 0.3, 7.2);
+    const sheen = ctx.createLinearGradient(left + 0.9, 0, 0.3, this.glassFloor);
     sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
     sheen.addColorStop(0.34, 'rgba(255,255,255,0.03)');
     sheen.addColorStop(0.55, 'rgba(255,255,255,0)');
@@ -662,15 +667,15 @@ export class SoftGameRenderer {
     ctx.fillStyle = rightSweep;
     ctx.fillRect(right - 0.3, top, 0.3, floor - top);
     // Glass sparkle on the upper-left shoulder.
-    const star = ctx.createRadialGradient(-2.22, 0.55, 0, -2.22, 0.55, 0.24);
+    const star = ctx.createRadialGradient(left + 0.85, 0.55, 0, left + 0.85, 0.55, 0.24);
     star.addColorStop(0, `rgba(255,255,255,${0.8 - danger * 0.3})`);
     star.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = star;
     ctx.beginPath();
-    ctx.arc(-2.22, 0.55, 0.24, 0, TAU);
+    ctx.arc(left + 0.85, 0.55, 0.24, 0, TAU);
     ctx.fill();
     // Light streak drifting on the glass.
-    const sx = -2.1 + ((time * 0.06) % 4.2);
+    const sx = left + 0.95 + ((time * 0.06) % (right - left - 1.4));
     const streak = ctx.createLinearGradient(sx, 1.1, sx + 0.26, 5.7);
     streak.addColorStop(0, 'rgba(255,255,255,0)');
     streak.addColorStop(0.45, 'rgba(255,255,255,0.12)');
@@ -682,8 +687,8 @@ export class SoftGameRenderer {
     ctx.strokeStyle = 'rgba(255,255,255,0.92)';
     ctx.lineWidth = 0.028;
     ctx.beginPath();
-    ctx.moveTo(-2.7, 0.02);
-    ctx.quadraticCurveTo(0, -0.11, 2.7, 0.02);
+    ctx.moveTo(left + 0.01, this.glassTop);
+    ctx.quadraticCurveTo(0, -0.11, right - 0.01, this.glassTop);
     ctx.stroke();
   }
 

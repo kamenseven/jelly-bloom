@@ -193,14 +193,19 @@ model; normal contact remains contour based.
 
 `SoftGameController` owns the world and preserves the original loop:
 
-- Four floating supply balloons with weighted low-level rolls and automatic
-  refill after each launch.
+- Four floating supply balloons enter from alternating side walls with a low
+  initial velocity and participate in contacts/merges from birth. Refills use
+  a dynamic cap at max(4, current largest tier / 4), capped at 256.
+- The level curve is open-ended: lazily generated tiers continue past 2048,
+  while the radius follows 0.30 × 1.16^index before the 0.85 game scale.
 - Tap/select one supply balloon, drag toward the target and release. The launch
   velocity is mapped from drag direction and distance; the dotted preview is a
   real gravity parabola.
 - Same-level contact merges; `readyAt` prevents same-step double merges.
 - Merged body spawns at the midpoint; the visual pop uses the new age.
-- Chain multiplier, floating score, best score/highest tier persistence.
+- Chain multiplier, external score feed, best score/highest tier persistence.
+- The stage expands to the full mobile width; two permanent left/right
+  pressure gauges sit outside the glass, with no full-screen danger vignette.
 - **Two active side bumpers:** their semicircles are pressure sensors, not
   colliders. Contact removes no velocity and moves no nodes, so they cannot
   alter a ball trajectory. Compression follows inward speed without a rate

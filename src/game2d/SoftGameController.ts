@@ -25,7 +25,7 @@ export interface SoftControllerDeps {
 const GAME_RADIUS_SCALE = 0.85;
 const SUPPLY_Y = 1.24;
 const BUMPER_HOLD_SECONDS = 5;
-const SUPPLY_X = [-1.65, -0.55, 0.55, 1.65];
+const SUPPLY_X = [-2.42, -0.81, 0.81, 2.42];
 const CHAIN_WINDOW = 0.75;
 const MERGE_READY_DELAY = 0.12;
 
@@ -110,7 +110,7 @@ export class SoftGameController {
     this.currentLevel = this.supply[0]?.level ?? getLevel(2);
     this.nextLevel = this.currentLevel;
     this.syncHud();
-    this.deps.hud.setDanger(0);
+    this.deps.hud.setDanger(0, 0);
     this.deps.hud.setInteractionEnabled(true);
     this.deps.hud.setCaption('选一颗水球，拖动瞄准，松手发射');
   }
@@ -169,10 +169,7 @@ export class SoftGameController {
     const level = this.pickSpawn();
     const radius = level.radius * GAME_RADIUS_SCALE;
     const body = this.makeBall(level, wall - direction * (radius + 0.03),
-      SUPPLY_Y, direction * 3.6, 0);
-    // Waiting choices only become mergeable after they have settled into
-    // their row slot; otherwise side entry can fuse two choices immediately.
-    body.readyAt = Number.POSITIVE_INFINITY;
+      SUPPLY_Y, direction * 1.35, 0);
     this.supply[slot] = body;
     this.world.addSideEntry(body, side);
     this.entrySide = side === 'left' ? 'right' : 'left';
@@ -206,10 +203,10 @@ export class SoftGameController {
     if (slot < 0) return;
     body.updateCenter();
     const targetX = SUPPLY_X[slot] + Math.sin(this.time * 2.2 + slot * Math.PI) * 0.19;
-    // A fresh ball keeps its side-entry velocity until it reaches the row;
-    // settled choices are held much more firmly so the row stays level.
-    const pin = Number.isFinite(body.readyAt) ? 0.26 : 0.07;
-    const shiftX = (targetX - body.centerX) * pin;
+    // Entry stays physical and slow. The pull toward the row only becomes
+    // firm near the target slot, so a new choice is collideable from birth.
+    const nearSlot = Math.abs(body.centerX - targetX) < 0.62 && Math.abs(body.centerVX) < 1.1;
+    const shiftX = (targetX - body.centerX) * (nearSlot ? 0.24 : 0.035);
     const shiftY = SUPPLY_Y - body.centerY;
     for (let i = 0; i < body.n; i++) body.correctBodyContact(i, shiftX, shiftY);
     body.centerX = targetX;
@@ -372,12 +369,6 @@ export class SoftGameController {
         const b = bodies[j];
         if (consumed.has(b) || b.merging) continue;
         if (a.level.value !== b.level.value) continue;
-        // Do not fuse two supply choices while they are still flying in from
-        // the side walls. Once they settle, same-tier waiting balls can still
-        // merge (and either one can merge with a launched field ball).
-        if (this.supply.includes(a) && this.supply.includes(b)) {
-          if (Math.hypot(a.centerVX, a.centerVY) > 0.8 || Math.hypot(b.centerVX, b.centerVY) > 0.8) continue;
-        }
         const dx = a.centerX - b.centerX;
         const dy = a.centerY - b.centerY;
         const touching =
@@ -396,7 +387,7 @@ export class SoftGameController {
     for (const [a, b] of candidates) {
       const midX = (a.centerX + b.centerX) * 0.5;
       const midY = (a.centerY + b.centerY) * 0.5;
-      const newValue = Math.min(LEVELS[LEVELS.length - 1].value, a.level.value * 2);
+      const newValue = a.level.value * 2;
       const newLevel = getLevel(newValue);
       const slotA = this.supply.indexOf(a);
       const slotB = this.supply.indexOf(b);
@@ -419,14 +410,6 @@ export class SoftGameController {
       }
       this.world.removeBody(a);
       this.world.removeBody(b);
-      if (newValue === a.level.value) {
-        if (floating && this.selectedSlot === keptSlot) this.selectedSlot = -1;
-        // Already at the maximum tier (2048 x 2048): release the water instead
-        // of spawning an invalid body.
-        this.merges++;
-        this.deps.renderer.spawnMerge(midX, midY, newLevel, 1);
-        continue;
-      }
       this.chain = this.time - this.lastMergeAt <= CHAIN_WINDOW ? this.chain + 1 : 1;
       this.lastMergeAt = this.time;
       const score = this.deps.score.addMerge(newLevel.value, this.chain);
@@ -471,7 +454,7 @@ export class SoftGameController {
     const right = this.world.bumpers.right.progress;
     const pressure = Math.max(left, right);
     this.danger = pressure;
-    this.deps.hud.setDanger(pressure);
+    this.deps.hud.setDanger(left, right);
     const bothIn = left >= 0.999 && right >= 0.999;
     this.bumperHold = bothIn ? this.bumperHold + dt : 0;
     if (bothIn) {

@@ -124,7 +124,7 @@ export class Game2D {
     this.hud.setMaxLevel(getLevel(2));
     this.hud.setToolCharges(3, 3);
     this.hud.setInteractionEnabled(true);
-    this.hud.setDanger(0);
+    this.hud.setDanger(0, 0);
     this.hud.setScore(0, this.score.bestScore, false);
     this.animateChromeIn();
     this.hud.setHintVisible(true);

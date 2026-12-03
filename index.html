@@ -99,12 +99,21 @@
           <canvas id="game-canvas" aria-label="2D 充水软体合成游戏画布"></canvas>
           <div class="stage-grain" aria-hidden="true"></div>
 
-          <div class="stage-ui" id="stageUI">
-            <div class="danger-vignette" id="dangerVignette" aria-hidden="true"></div>
-            <div class="danger-meter" id="dangerMeter" aria-hidden="true">
-              <span class="danger-meter-label"><i></i>侧壁挤压</span>
-              <span class="danger-meter-track"><i id="dangerMeterFill"></i></span>
+          <div class="bumper-panel" id="bumperPanel" aria-label="侧壁挡板压力">
+            <div class="score-feed" id="floatingScores" aria-hidden="true"></div>
+            <div class="bumper-gauge-row">
+              <div class="bumper-gauge bumper-gauge-left">
+                <span class="bumper-gauge-label">左壁</span>
+                <span class="bumper-gauge-track"><i id="bumperFillLeft"></i></span>
+              </div>
+              <div class="bumper-gauge bumper-gauge-right">
+                <span class="bumper-gauge-label">右壁</span>
+                <span class="bumper-gauge-track"><i id="bumperFillRight"></i></span>
+              </div>
             </div>
+          </div>
+
+          <div class="stage-ui" id="stageUI">
 
             <div class="combo-banner" id="comboBanner" aria-live="polite">
               <span class="combo-kicker">SWEET CHAIN</span>
@@ -123,7 +132,6 @@
               <span><b>选中水球</b> · 拖动瞄准 · <b>松手</b>抛物线发射</span>
             </div>
 
-            <div class="floating-scores" id="floatingScores" aria-hidden="true"></div>
             <div class="levelup-ribbon" id="levelUpRibbon" aria-live="polite">
               <span>NEW WATER</span><b id="newJellyLevel">32</b>
             </div>

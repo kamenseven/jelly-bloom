@@ -587,111 +587,98 @@ svg {
   pointer-events: none;
 }
 
-.danger-vignette {
+.bumper-panel {
   position: absolute;
-  inset: 0;
-  opacity: 0;
-  background:
-    radial-gradient(70% 90% at 50% 50%, transparent 58%, rgba(255, 91, 99, 0.24) 100%),
-    linear-gradient(180deg, rgba(255, 111, 111, 0.06), transparent 30%);
-  box-shadow: inset 0 0 70px rgba(255, 82, 100, 0.32);
-  transition: opacity 0.35s ease;
+  top: 8px;
+  left: 12px;
+  right: 12px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-height: 46px;
+  pointer-events: none;
+  color: #654b78;
 }
 
-.danger-vignette.is-danger {
-  animation: danger-breathe 1.7s ease-in-out infinite;
-}
-
-@keyframes danger-breathe {
-  0%,
-  100% {
-    opacity: var(--danger, 0.4);
-  }
-  50% {
-    opacity: calc(var(--danger, 0.4) * 1.45);
-  }
-}
-
-.danger-meter {
-  position: absolute;
-  top: 9px;
-  left: 50%;
-  transform: translate(-50%, -8px);
+.bumper-gauge-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  color: #fff7f7;
-  background: rgba(173, 71, 87, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 8px 20px rgba(145, 50, 67, 0.2);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  opacity: 0;
-  transition:
-    opacity 0.3s ease,
-    transform 0.3s ease;
+  gap: 10px;
+  width: 100%;
 }
 
-.danger-meter.is-visible {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
-.danger-meter-label {
+.bumper-gauge {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  min-width: 0;
   font-size: 9px;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.bumper-gauge-right {
+  flex-direction: row-reverse;
+}
+
+.bumper-gauge-label {
+  flex: 0 0 auto;
+  opacity: 0.82;
   white-space: nowrap;
-  font-weight: 600;
 }
 
-.danger-meter-label i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ffe9ad;
-  box-shadow: 0 0 6px #ffe9ad;
-  animation: danger-dot 1.2s ease-in-out infinite;
-}
-
-@keyframes danger-dot {
-  0%,
-  100% {
-    opacity: 0.5;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.danger-meter-track {
-  width: 64px;
-  height: 4px;
-  border-radius: 3px;
+.bumper-gauge-track {
+  flex: 1 1 auto;
+  height: 6px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(111, 83, 128, 0.16);
+  box-shadow: inset 0 1px 2px rgba(73, 48, 92, 0.12);
 }
 
-.danger-meter-track i {
+.bumper-gauge-right .bumper-gauge-track {
+  transform: scaleX(-1);
+}
+
+.bumper-gauge-track i {
   display: block;
   width: 0%;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #ffe7a0, #ffd0a1 45%, #ff8a8a);
-  box-shadow: 0 0 9px rgba(255, 231, 160, 0.8);
-  transition: width 0.2s linear;
+  background: linear-gradient(90deg, #b7a4e8, #ffb1c7 55%, #ff7c91);
+  transition: width 0.16s linear;
+}
+
+.bumper-panel.is-critical .bumper-gauge-track i {
+  background: linear-gradient(90deg, #ffb26f, #ff7284 45%, #dd3e62);
+  box-shadow: 0 0 9px rgba(255, 112, 137, 0.55);
+}
+
+.bumper-panel.is-pulsing {
+  animation: bumper-pulse 0.55s ease-out;
+}
+
+@keyframes bumper-pulse {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+
+
+.score-feed {
+  position: relative;
+  flex: 0 0 24px;
+  width: 100%;
+  height: 24px;
+  overflow: visible;
 }
 
 .combo-banner {
   position: absolute;
-  top: 12px;
+  top: 64px;
   left: 50%;
   transform: translate(-50%, -16px) scale(0.82);
   display: flex;
@@ -771,7 +758,7 @@ svg {
 
 .stage-toast {
   position: absolute;
-  top: 64px;
+  top: 128px;
   left: 50%;
   transform: translate(-50%, -8px);
   display: flex;
@@ -915,17 +902,12 @@ svg {
   }
 }
 
-.floating-scores {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
 
 .float-score {
   position: absolute;
   transform: translate(-50%, -50%);
   font-family: var(--font-display);
-  font-size: 25px;
+  font-size: 17px;
   font-weight: 600;
   line-height: 1;
   color: #fff8fe;
@@ -3001,12 +2983,12 @@ svg {
   }
 
   .combo-banner {
-    top: 6px;
+    top: 40px;
     padding: 4px 14px 5px;
   }
 
   .stage-toast {
-    top: 45px;
+    top: 96px;
     font-size: 10px;
     padding: 6px 11px;
   }

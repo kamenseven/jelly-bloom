@@ -20,7 +20,10 @@ The independent lab is served at `/lab.html` (production:
 Run at a 390 × 844 mobile-emulated viewport with real touch events:
 
 - start screen → play transition;
-- four floating supply balloons with selection highlight and refill;
+- four floating supply balloons entering from the side walls and merging
+  immediately with any same-tier ball;
+- unlimited merge past 2048 with a generated 4096/8192 tier;
+- full-width arena and two permanent bumper gauges, with no red overlay;
 - touch drag produces the dotted parabolic preview and launches a soft body;
 - equal-level merge, score, chain banner, floating score, highest-water record;
 - shake and reroll tools decrement and visibly respond;
@@ -41,6 +44,7 @@ sequences on both sides, not only a forced debug state.
 - `tools/qa-launch.mjs` — four-ball selection/launch and bumper transition.
 - `tools/qa-cross-merge.mjs` — waiting/field merge and four-slot preservation.
 - `tools/qa-spawn-cap.mjs` — dynamic spawn cap and weighted tiers.
+- `tools/qa-unlimited.mjs` — merge beyond 2048 and width/gauge checks.
 - `tools/qa-game2d-flow.mjs` — game flow, tools, pause/restart/home and sound.
 - `tools/lab-tests.mjs` — liquid peak and press measurements.
 - `tools/lab-perf2.mjs` — 5/10/20 stress benchmark.

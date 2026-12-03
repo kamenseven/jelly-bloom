@@ -74,7 +74,12 @@ browser capabilities the game needs.
 
 ### The game
 
-- **Four selectable supply balloons** at the top with automatic refill.
+- **Four selectable supply balloons** enter from the side walls at low speed,
+  collide and merge immediately, and refill automatically.
+- **No tier ceiling:** merging continues past 2048 with lazily generated
+  levels/colours, so a maximum water ball no longer disappears.
+- **Full-width stage:** the jar uses almost the entire phone width; the two
+  permanent pressure bars sit above the field outside the glass.
 - **Direct slingshot aim** with a live dotted parabolic trajectory, speed based
   on drag distance; the launch is a real soft-body projectile under gravity.
 - **Active side bumpers:** gray semicircles at mid-wall are pressure sensors.
@@ -88,6 +93,8 @@ browser capabilities the game needs.
   chain multipliers, floating score and highest-water record.
 - All original flow preserved: start, pause, settings, game over, restart,
   home, persisted best score/tier, touch controls, tools, audio and haptics.
+- Score gain popups are shown in an external feed above the field, not over
+  the water balls.
 - Merge droplets/rings/flashes and a 2D glass jar.
 - Synthesized Web Audio SFX/music; no external audiovisual assets.
 

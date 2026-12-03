@@ -138,23 +138,39 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
 ];
 
+export function radiusForLevelIndex(index: number): number {
+  return 0.30 * 1.16 ** index;
+}
+
 export const LEVELS: JellyLevel[] = BASE_LEVELS.map((level, index) => ({
   ...level,
-  // Tier area grows by 1.16^2 (~+34.6%) per merge; explicit radii in the
-  // colour table are retained only as design notes.
-  radius: 0.30 * 1.16 ** index,
+  // Tier area grows by 1.16^2 (~+34.6%) per merge. Levels above this table
+  // are generated lazily, so the water chain has no 2048 ceiling.
+  radius: radiusForLevelIndex(index),
   value: 2 ** (index + 1),
 }));
 
 export const LEVEL_MAP = new Map<number, JellyLevel>(LEVELS.map((l) => [l.value, l]));
 
-export const MAX_LEVEL = LEVELS[LEVELS.length - 1].value;
-
 export function getLevel(value: number): JellyLevel {
-  const level = LEVEL_MAP.get(value);
-  if (!level) {
-    return LEVELS[LEVELS.length - 1];
+  const cached = LEVEL_MAP.get(value);
+  if (cached) return cached;
+  const normalized = Math.max(2, Math.round(value));
+  const index = Math.round(Math.log2(normalized)) - 1;
+  if (2 ** (index + 1) !== normalized) {
+    // Only powers of two exist in the chain. Snap malformed values to the
+    // nearest lower tier rather than silently returning the old 2048 cap.
+    const safeIndex = Math.max(0, Math.floor(Math.log2(normalized)) - 1);
+    return getLevel(2 ** (safeIndex + 1));
   }
+  const palette = BASE_LEVELS[index % BASE_LEVELS.length];
+  const level: JellyLevel = {
+    ...palette,
+    value: normalized,
+    name: index < BASE_LEVELS.length ? palette.name : `${palette.name} ${normalized}`,
+    radius: radiusForLevelIndex(index),
+  };
+  LEVEL_MAP.set(normalized, level);
   return level;
 }
 
