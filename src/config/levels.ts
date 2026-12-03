@@ -156,10 +156,10 @@ function vivid(hex: string, factor: number): string {
 }
 export const LEVELS: JellyLevel[] = BASE_LEVELS.map((level, index) => ({
   ...level,
-  color: vivid(level.color, 1.5),
-  deep: vivid(level.deep, 1.15),
+  color: vivid(level.color, 1.65),
+  deep: vivid(level.deep, 1.2),
   pale: vivid(level.pale, 1.04),
-  glow: vivid(level.glow, 1.3),
+  glow: vivid(level.glow, 1.4),
   // 2D area grows by exactly 1.4× per tier; radius grows by √1.4.
   // Levels above this table are generated lazily, so the chain has no cap.
   radius: radiusForLevelIndex(index),

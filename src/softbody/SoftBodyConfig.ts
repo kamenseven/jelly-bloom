@@ -40,9 +40,9 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   substeps: 2,
   iterations: 8,
   gravity: 11.5,
-  stretchCompliance: 4.2e-5,
-  bendingCompliance: 4.5e-4,
-  areaCompliance: 1.8e-6,
+  stretchCompliance: 5.5e-5,
+  bendingCompliance: 7.5e-4,
+  areaCompliance: 2.2e-6,
   airDamping: 0.009,
   wallDamping: 0.16,
   contactDamping: 0.55,
@@ -57,7 +57,7 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   liquidShapeGain: 0.45,
   liquidMaxOffset: 0.18,
   liquidSag: 0.028,
-  pressureAccel: 3.1,
+  pressureAccel: 2.6,
 };
 
 /** Game world layout (2D coordinates: x centred, y grows downward). */

@@ -13,7 +13,7 @@ export interface WaterDrawOptions {
 }
 
 const TAU = Math.PI * 2;
-const NUMBER_SIZE = 0.19;
+const NUMBER_SIZE = 0.22;
 const labelPositions = new WeakMap<SoftBody, { x: number; y: number }>();
 
 /** Smooth closed Catmull-Rom silhouette through all membrane nodes. */
@@ -71,7 +71,7 @@ export function drawWaterBalloon(
   }
 
   traceWaterPath(ctx, body);
-  ctx.fillStyle = rgba(level.color, 0.97);
+  ctx.fillStyle = rgba(level.color, 1);
   ctx.fill();
 
   // A single soft top-left window reflection, clipped to the exact contour.
@@ -132,7 +132,7 @@ export function drawWaterBlob(
     ctx.setLineDash([]);
   }
 
-  ctx.fillStyle = rgba(level.color, 0.98);
+  ctx.fillStyle = rgba(level.color, 1);
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, TAU);
   ctx.fill();

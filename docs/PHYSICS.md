@@ -85,7 +85,7 @@ grad_i = 0.5 * (y_{i+1} - y_{i-1}, x_{i-1} - x_{i+1})
 
 The uniform XPBD area update is applied to all nodes. Its gradient sums to zero
 over a closed loop, so it cannot add net linear momentum. `compliance_area` is
-`6e-7`, keeping area error generally below 1%.
+`2.2e-6`, keeping area error generally below 1%.
 
 The constraint is skipped when the signed area is below 8% of rest area. This
 is a deliberate stability guard: a folded/inside-out contour would otherwise
