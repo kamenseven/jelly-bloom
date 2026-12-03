@@ -22,7 +22,6 @@ export interface SoftControllerDeps {
   onGameOver: () => void;
 }
 
-const SPAWN_VALUES = [2, 2, 2, 2, 4, 4, 4, 8, 8, 16];
 const GAME_RADIUS_SCALE = 0.85;
 const SUPPLY_Y = 1.24;
 const BUMPER_HOLD_SECONDS = 5;
@@ -171,6 +170,9 @@ export class SoftGameController {
     const radius = level.radius * GAME_RADIUS_SCALE;
     const body = this.makeBall(level, wall - direction * (radius + 0.03),
       SUPPLY_Y, direction * 3.6, 0);
+    // Waiting choices only become mergeable after they have settled into
+    // their row slot; otherwise side entry can fuse two choices immediately.
+    body.readyAt = Number.POSITIVE_INFINITY;
     this.supply[slot] = body;
     this.world.addSideEntry(body, side);
     this.entrySide = side === 'left' ? 'right' : 'left';
@@ -184,6 +186,14 @@ export class SoftGameController {
     // displace them, and the incoming balls travel across the same physics space.
     const phase = this.time * 2.2 + slot * Math.PI;
     const x = SUPPLY_X[slot] + Math.sin(phase) * 0.19;
+    if (
+      !Number.isFinite(body.readyAt) &&
+      Math.abs(body.centerX - SUPPLY_X[slot]) < 0.28 &&
+      Math.abs(body.centerVX) < 0.65 &&
+      Math.abs(body.centerY - SUPPLY_Y) < 0.12
+    ) {
+      body.readyAt = this.time + 0.15;
+    }
 
     this.floatingAcceleration.x = clamp((x - body.centerX) * 11 - body.centerVX * 2.9, -21, 21);
     this.floatingAcceleration.y = 0;
@@ -192,9 +202,17 @@ export class SoftGameController {
 
   private alignSupply(body: SoftBody): void {
     if (!this.supply.includes(body)) return;
+    const slot = this.supply.indexOf(body);
+    if (slot < 0) return;
     body.updateCenter();
-    const shift = SUPPLY_Y - body.centerY;
-    for (let i = 0; i < body.n; i++) body.correctBodyContact(i, 0, shift);
+    const targetX = SUPPLY_X[slot] + Math.sin(this.time * 2.2 + slot * Math.PI) * 0.19;
+    // A fresh ball keeps its side-entry velocity until it reaches the row;
+    // settled choices are held much more firmly so the row stays level.
+    const pin = Number.isFinite(body.readyAt) ? 0.26 : 0.07;
+    const shiftX = (targetX - body.centerX) * pin;
+    const shiftY = SUPPLY_Y - body.centerY;
+    for (let i = 0; i < body.n; i++) body.correctBodyContact(i, shiftX, shiftY);
+    body.centerX = targetX;
     body.centerY = SUPPLY_Y;
   }
 
@@ -256,6 +274,7 @@ export class SoftGameController {
     const velocity = this.launchVelocity(body);
     if (!velocity.vx && !velocity.vy) return false;
     body.applyImpulse(velocity.vx - body.centerVX, velocity.vy - body.centerVY);
+    body.readyAt = this.time;
     this.supply[slot] = null;
     this.refillAt[slot] = this.time + WATER_GAME.supply.refillSeconds;
     this.selectedSlot = -1;
@@ -353,7 +372,12 @@ export class SoftGameController {
         const b = bodies[j];
         if (consumed.has(b) || b.merging) continue;
         if (a.level.value !== b.level.value) continue;
-        if (this.supply.includes(a) !== this.supply.includes(b)) continue;
+        // Do not fuse two supply choices while they are still flying in from
+        // the side walls. Once they settle, same-tier waiting balls can still
+        // merge (and either one can merge with a launched field ball).
+        if (this.supply.includes(a) && this.supply.includes(b)) {
+          if (Math.hypot(a.centerVX, a.centerVY) > 0.8 || Math.hypot(b.centerVX, b.centerVY) > 0.8) continue;
+        }
         const dx = a.centerX - b.centerX;
         const dy = a.centerY - b.centerY;
         const touching =
@@ -376,11 +400,22 @@ export class SoftGameController {
       const newLevel = getLevel(newValue);
       const slotA = this.supply.indexOf(a);
       const slotB = this.supply.indexOf(b);
-      const floating = slotA >= 0 && slotB >= 0;
-      const keptSlot = this.selectedSlot === slotB ? slotB : slotA;
-      if (floating) {
-        this.supply[slotA] = this.supply[slotB] = null;
-        this.refillAt[slotA] = this.refillAt[slotB] = this.time + WATER_GAME.supply.refillSeconds;
+      const floating = slotA >= 0 || slotB >= 0;
+      let keptSlot = slotA >= 0 ? slotA : slotB;
+      if (slotA >= 0 && slotB >= 0) {
+        if (this.selectedSlot === slotB) keptSlot = slotB;
+        else if (this.selectedSlot === slotA) keptSlot = slotA;
+      }
+      if (slotA >= 0) {
+        this.supply[slotA] = null;
+        this.refillAt[slotA] = this.time + WATER_GAME.supply.refillSeconds;
+      }
+      if (slotB >= 0) {
+        this.supply[slotB] = null;
+        this.refillAt[slotB] = this.time + WATER_GAME.supply.refillSeconds;
+      }
+      if (floating && (this.selectedSlot === slotA || this.selectedSlot === slotB)) {
+        this.selectedSlot = keptSlot;
       }
       this.world.removeBody(a);
       this.world.removeBody(b);
@@ -404,7 +439,7 @@ export class SoftGameController {
           radius: newLevel.radius * GAME_RADIUS_SCALE,
           nodeCount: this.tuning.nodes,
           vx: (a.centerVX + b.centerVX) * 0.22,
-          vy: floating ? (a.centerVY + b.centerVY) * 0.35 : -0.35,
+          vy: floating ? 0 : -0.35,
           seed: this.bodySequence * 7.73 + newLevel.value * 0.31,
         },
         this.tuning,
@@ -477,8 +512,27 @@ export class SoftGameController {
     this.deps.hud.setMaxLevel(getLevel(this.deps.score.highestLevel));
   }
 
+  private spawnCap(): number {
+    let maxLevel = 2;
+    for (const body of this.world.bodies) maxLevel = Math.max(maxLevel, body.level.value);
+    for (const body of this.supply) if (body) maxLevel = Math.max(maxLevel, body.level.value);
+    let cap = 4;
+    const allowed = Math.floor(maxLevel / 4);
+    while (cap * 2 <= allowed && cap < 256) cap *= 2;
+    return Math.min(256, Math.max(4, cap));
+  }
+
   private pickSpawn(): JellyLevel {
-    const value = SPAWN_VALUES[Math.floor(Math.random() * SPAWN_VALUES.length)];
-    return getLevel(value);
+    const cap = this.spawnCap();
+    const eligible = LEVELS.filter((level) => level.value <= cap);
+    // Geometric decay 0.62: 2 is most common, high tiers become rarer.
+    const weights = eligible.map((_, index) => 0.62 ** index);
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    let ticket = Math.random() * total;
+    for (let i = 0; i < eligible.length; i++) {
+      ticket -= weights[i];
+      if (ticket <= 0) return eligible[i];
+    }
+    return eligible[eligible.length - 1];
   }
 }

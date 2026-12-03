@@ -605,8 +605,22 @@ export class SoftGameRenderer {
     ctx.beginPath();
     ctx.rect(left, top, right - left, floor - top);
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 0.045;
-    ctx.strokeStyle = 'rgba(100,73,125,0.74)';
+    ctx.lineWidth = 0.064;
+    ctx.strokeStyle = 'rgba(86,58,108,0.9)';
+    ctx.stroke();
+    ctx.lineWidth = 0.017;
+    ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+    ctx.stroke();
+    // Corner brackets make the playfield limits unambiguous on light glass.
+    ctx.strokeStyle = 'rgba(86,58,108,0.92)';
+    ctx.lineWidth = 0.035;
+    ctx.lineCap = 'square';
+    const arm = 0.28;
+    ctx.beginPath();
+    ctx.moveTo(left, top + arm); ctx.lineTo(left, top); ctx.lineTo(left + arm, top);
+    ctx.moveTo(right - arm, top); ctx.lineTo(right, top); ctx.lineTo(right, top + arm);
+    ctx.moveTo(left, floor - arm); ctx.lineTo(left, floor); ctx.lineTo(left + arm, floor);
+    ctx.moveTo(right - arm, floor); ctx.lineTo(right, floor); ctx.lineTo(right, floor - arm);
     ctx.stroke();
     ctx.restore();
   }

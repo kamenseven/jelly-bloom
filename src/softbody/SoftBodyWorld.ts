@@ -71,6 +71,7 @@ export class SoftBodyWorld {
     right: { side: 'right', y: 3.05, radius: 0.58, progress: 0, enabled: false },
   };
   private bumperContactSides = new Set<'left' | 'right'>();
+  private bumperContactSpeeds: { left: number; right: number } = { left: 0, right: 0 };
   /** Optional per-substep game forces. The lab leaves this unset. */
   bodyAcceleration?: (body: SoftBody) => { x: number; y: number } | undefined;
   private sideEntries = new Map<SoftBody, 'left' | 'right'>();
@@ -182,6 +183,7 @@ export class SoftBodyWorld {
 
     for (let sub = 0; sub < substeps; sub++) {
       this.bumperContactSides.clear();
+      this.bumperContactSpeeds = { left: 0, right: 0 };
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         body.touched = false;
@@ -512,42 +514,38 @@ export class SoftBodyWorld {
     for (let s = 0; s < 2; s++) {
       const bumper = sides[s];
       if (!bumper.enabled) continue;
-      const centerX =
-        bumper.side === 'left'
-          ? this.bounds.left - bumper.progress * bumper.radius
-          : this.bounds.right + bumper.progress * bumper.radius;
+      const centerX = bumper.side === 'left'
+        ? this.bounds.left - bumper.progress * bumper.radius
+        : this.bounds.right + bumper.progress * bumper.radius;
       const reach = bumper.radius + this.tuning.wallMargin;
-      let contacted = false;
+      let maxInward = 0;
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         if (body.merging) continue;
         for (let i = 0; i < body.n; i++) {
           const dx = body.px[i] - centerX;
-          const dy = body.py[i] - bumper.y;
-          const dist = Math.hypot(dx, dy);
-          // At full travel the wall clamps nodes before they can overlap the
-          // flush bumper. A shallow contact skin lets resting loads hold it in.
-          if (dist < reach + 0.008) contacted = true;
-          if (dist >= reach || dist < 1e-8) continue;
-          const nx = dx / dist;
-          const ny = dy / dist;
-          body.px[i] = centerX + nx * reach;
-          body.py[i] = bumper.y + ny * reach;
-          body.contactMask[i] = 1;
-          body.touched = true;
+          const dy = body.py[i] - (bumper.y);
+          if (dx * dx + dy * dy >= (reach + 0.008) ** 2) continue;
+          this.bumperContactSides.add(bumper.side);
+          const inward = bumper.side === 'left' ? -body.vx[i] : body.vx[i];
+          if (inward > maxInward) maxInward = inward;
         }
       }
-      if (contacted) this.bumperContactSides.add(bumper.side);
+      this.bumperContactSpeeds[bumper.side] = Math.max(
+        this.bumperContactSpeeds[bumper.side],
+        maxInward,
+      );
     }
   }
-
   private updateBumperProgress(dt: number): void {
     const recovery = 0.08 * dt;
-    const compression = 0.45 * dt;
     for (const bumper of [this.bumpers.left, this.bumpers.right]) {
       if (!bumper.enabled) continue;
+      // No artificial cap: a fast body can ram the plate in immediately. The
+      // plate is a pressure sensor, so these contacts never move the body.
+      const compression = 0.35 + Math.max(0, this.bumperContactSpeeds[bumper.side]) * 1.6;
       bumper.progress = this.bumperContactSides.has(bumper.side)
-        ? Math.min(1, bumper.progress + compression)
+        ? Math.min(1, bumper.progress + compression * dt)
         : Math.max(0, bumper.progress - recovery);
     }
   }

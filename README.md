@@ -77,11 +77,12 @@ browser capabilities the game needs.
 - **Four selectable supply balloons** at the top with automatic refill.
 - **Direct slingshot aim** with a live dotted parabolic trajectory, speed based
   on drag distance; the launch is a real soft-body projectile under gravity.
-- **Active side bumpers:** gray semicircles at mid-wall are pushed into the
-  walls by real collision velocity; both fully compressed ends the round.
-- **Clear solid silhouettes:** one saturated fill, a crisp dark membrane line,
-  and a single small reflection. No concentric gloss rings, so contact is
-  immediately readable.
+- **Active side bumpers:** gray semicircles at mid-wall are pressure sensors.
+  Fast bodies push them in without changing their trajectory; both fully
+  compressed for 5 seconds ends the round, otherwise they spring back.
+- **Clear solid silhouettes:** one saturated fill, a single small reflection
+  and **no ball outline**. Numbers use one fixed size and are clipped inside
+  the live contour, so they never float outside a deformed ball.
 - Smaller arena balloons and a clean top supply row layout.
 - Equal-tier merging with anti-double-merge locks, midpoint spawn, visual pop,
   chain multipliers, floating score and highest-water record.

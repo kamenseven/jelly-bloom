@@ -13,6 +13,7 @@ export interface WaterDrawOptions {
 }
 
 const TAU = Math.PI * 2;
+const NUMBER_SIZE = 0.145;
 
 /** Smooth closed Catmull-Rom silhouette through all membrane nodes. */
 export function traceWaterPath(ctx: CanvasRenderingContext2D, body: SoftBody): void {
@@ -93,9 +94,8 @@ export function drawWaterBalloon(
   ctx.beginPath();
   ctx.arc(cx - r * 0.34, cy - r * 0.48, r * 0.17, Math.PI * 0.95, Math.PI * 1.72);
   ctx.stroke();
-  if (options.showLabel !== false) drawNumber(ctx, body);
   ctx.restore();
-
+  if (options.showLabel !== false) drawNumber(ctx, body);
   if (options.showDebug) drawDebug(ctx, body, r);
   ctx.restore();
   void time;
@@ -141,35 +141,43 @@ export function drawWaterBlob(
   ctx.ellipse(-radius * 0.3, -radius * 0.43, radius * 0.2, radius * 0.08, -0.5, 0, TAU);
   ctx.fill();
 
-  if (options.label !== false) {
-    const text = String(level.value);
-    const digits = text.length;
-    const size = radius * (digits <= 2 ? 0.96 : digits === 3 ? 0.78 : 0.6);
-    ctx.font = `600 ${size}px "Fredoka", "PingFang SC", "Microsoft YaHei", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = rgba(level.deep, 0.85);
-    ctx.lineWidth = Math.max(0.006, radius * 0.035);
-    ctx.strokeText(text, 0, radius * 0.03);
-    ctx.fillStyle = '#fffdfa';
-    ctx.fillText(text, 0, radius * 0.03);
-  }
+  ctx.restore();
+  if (options.label !== false) drawBlobNumber(ctx, level, x, y, radius);
+}
+
+function drawBlobNumber(
+  ctx: CanvasRenderingContext2D,
+  level: JellyLevel,
+  x: number,
+  y: number,
+  radius: number,
+): void {
+  const text = String(level.value);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 0.96, 0, TAU);
+  ctx.clip();
+  ctx.font = `600 ${NUMBER_SIZE}px "Fredoka", "PingFang SC", "Microsoft YaHei", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = rgba(level.deep, 0.82);
+  ctx.lineWidth = Math.max(0.006, NUMBER_SIZE * 0.16);
+  ctx.strokeText(text, x, y + NUMBER_SIZE * 0.03);
+  ctx.fillStyle = '#fffdfa';
+  ctx.fillText(text, x, y + NUMBER_SIZE * 0.03);
   ctx.restore();
 }
 
 function drawNumber(ctx: CanvasRenderingContext2D, body: SoftBody): void {
   const { level, radius: r, centerX: cx, centerY: cy } = body;
-  const text = String(level.value);
-  // Find a protected interior point when a compressed ring's mean is near its edge.
   let labelX = cx;
   let labelY = cy;
   let clearance = -Infinity;
   for (let sample = 0; sample < 7; sample++) {
-    if (sample > 0 && clearance >= r * 0.68) break;
     const angle = (sample - 1) * TAU / 6;
-    const x = sample === 0 ? cx : cx + Math.cos(angle) * r * 0.32;
-    const y = sample === 0 ? cy : cy + Math.sin(angle) * r * 0.32;
+    const x = sample === 0 ? cx : cx + Math.cos(angle) * r * 0.3;
+    const y = sample === 0 ? cy : cy + Math.sin(angle) * r * 0.3;
     let inside = false;
     let nearestSq = Infinity;
     for (let i = 0, j = body.n - 1; i < body.n; j = i++) {
@@ -179,29 +187,28 @@ function drawNumber(ctx: CanvasRenderingContext2D, body: SoftBody): void {
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / Math.max(1e-8, dx * dx + dy * dy)));
       nearestSq = Math.min(nearestSq, (x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2);
     }
-    const distance = Math.sqrt(nearestSq);
-    if (inside && distance > clearance) {
-      clearance = distance;
+    if (inside && Math.sqrt(nearestSq) > clearance) {
+      clearance = Math.sqrt(nearestSq);
       labelX = x;
       labelY = y;
     }
   }
   if (clearance <= 0) return;
-  const digits = text.length;
-  const size = Math.min(r * (digits <= 2 ? 0.88 : digits === 3 ? 0.72 : 0.58), clearance * 2.05 / Math.hypot(digits * 0.61, 0.8));
+  const text = String(level.value);
   ctx.save();
+  traceWaterPath(ctx, body);
+  ctx.clip();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `600 ${size}px "Fredoka", "PingFang SC", "Microsoft YaHei", sans-serif`;
+  ctx.font = `600 ${NUMBER_SIZE}px "Fredoka", "PingFang SC", "Microsoft YaHei", sans-serif`;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = rgba(level.deep, 0.88);
-  ctx.lineWidth = Math.max(0.006, r * 0.035);
+  ctx.lineWidth = Math.max(0.006, NUMBER_SIZE * 0.16);
   ctx.strokeText(text, labelX, labelY);
   ctx.fillStyle = '#fffdf9';
   ctx.fillText(text, labelX, labelY);
   ctx.restore();
 }
-
 function drawDebug(ctx: CanvasRenderingContext2D, body: SoftBody, r: number): void {
   ctx.save();
   ctx.lineWidth = Math.max(0.003, r * 0.012);

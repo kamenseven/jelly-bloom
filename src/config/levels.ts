@@ -140,6 +140,9 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
 
 export const LEVELS: JellyLevel[] = BASE_LEVELS.map((level, index) => ({
   ...level,
+  // Tier area grows by 1.16^2 (~+34.6%) per merge; explicit radii in the
+  // colour table are retained only as design notes.
+  radius: 0.30 * 1.16 ** index,
   value: 2 ** (index + 1),
 }));
 

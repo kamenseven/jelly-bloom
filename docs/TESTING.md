@@ -24,8 +24,9 @@ Run at a 390 × 844 mobile-emulated viewport with real touch events:
 - touch drag produces the dotted parabolic preview and launches a soft body;
 - equal-level merge, score, chain banner, floating score, highest-water record;
 - shake and reroll tools decrement and visibly respond;
-- real repeating impacts on each semicircular bumper accumulate compression;
-  with both bumpers fully retracted the game-over overlay opens;
+- bumper contacts accumulate compression without affecting ball paths;
+  both plates fully retracted for five seconds opens the overlay;
+- waiting/field cross-tier merges, dynamic spawn cap and fixed label clipping;
 - pause/resume, restart from pause, home from game over;
 - no page scroll and no console errors in the flow test;
 - production build starts from the public static assets.
@@ -38,6 +39,8 @@ sequences on both sides, not only a forced debug state.
 - `tools/qa-final-launch.mjs` — final supply, aim, pile, bumper and game-over
   screenshots.
 - `tools/qa-launch.mjs` — four-ball selection/launch and bumper transition.
+- `tools/qa-cross-merge.mjs` — waiting/field merge and four-slot preservation.
+- `tools/qa-spawn-cap.mjs` — dynamic spawn cap and weighted tiers.
 - `tools/qa-game2d-flow.mjs` — game flow, tools, pause/restart/home and sound.
 - `tools/lab-tests.mjs` — liquid peak and press measurements.
 - `tools/lab-perf2.mjs` — 5/10/20 stress benchmark.

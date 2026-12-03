@@ -201,10 +201,11 @@ model; normal contact remains contour based.
 - Same-level contact merges; `readyAt` prevents same-step double merges.
 - Merged body spawns at the midpoint; the visual pop uses the new age.
 - Chain multiplier, floating score, best score/highest tier persistence.
-- **Two active side bumpers:** their semicircular colliders sit on the side
-  walls. A node hit with inward speed accumulates compression; both fully
-  retracted is the game-over condition. The old fill-line danger rule was
-  removed for this Slimee-inspired layout.
+- **Two active side bumpers:** their semicircles are pressure sensors, not
+  colliders. Contact removes no velocity and moves no nodes, so they cannot
+  alter a ball trajectory. Compression follows inward speed without a rate
+  cap, recovers with a spring when contact ends, and both fully retracted for
+  5 seconds is the game-over condition.
 - Tools: shake applies node impulses; swap rerolls the four supply balloons.
 - Tool charges, pause, restart, home and page-visibility pause are retained.
 
@@ -214,10 +215,11 @@ floor/glass and collisions are independent of CSS size).
 ## 7. Rendering
 
 - Closed Catmull-Rom path from the live nodes.
-- **Flat, high-contrast water bodies**: one saturated fill, a single crisp dark
-  membrane outline and one small top-left reflection. There are no concentric
-  gloss rings, making contact boundaries unambiguous.
-- Numbers are drawn with the live node centre and a deep outline.
+- **Flat, high-contrast water bodies**: one saturated fill and one small
+  top-left reflection, with no membrane outline. There are no concentric gloss
+  rings, making contact boundaries unambiguous.
+- Numbers use one fixed world-space size regardless of tier and are clipped to
+  the live contour.
 - The glass arena, two side bumpers, four supply balloons, dotted parabolic
   trajectory and merge effects are Canvas 2D.
 - Merge droplets/rings/flashes are pooled.
