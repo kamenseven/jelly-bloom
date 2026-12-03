@@ -138,7 +138,7 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
 ];
 
-const LEVEL_AREA_GROWTH = 1.5;
+const LEVEL_AREA_GROWTH = 1.4;
 const LEVEL_RADIUS_GROWTH = Math.sqrt(LEVEL_AREA_GROWTH);
 export function radiusForLevelIndex(index: number): number {
   return 0.30 * LEVEL_RADIUS_GROWTH ** index;
@@ -160,7 +160,7 @@ export const LEVELS: JellyLevel[] = BASE_LEVELS.map((level, index) => ({
   deep: vivid(level.deep, 1.15),
   pale: vivid(level.pale, 1.04),
   glow: vivid(level.glow, 1.3),
-  // 2D area grows by exactly 1.5× per tier; radius grows by √1.5.
+  // 2D area grows by exactly 1.4× per tier; radius grows by √1.4.
   // Levels above this table are generated lazily, so the chain has no cap.
   radius: radiusForLevelIndex(index),
   value: 2 ** (index + 1),

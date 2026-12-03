@@ -29,7 +29,7 @@ try {
     };
   });
   assert.equal(result.has4096, true, '2048 pair becomes 4096 instead of disappearing');
-  assert.ok(result.radius > 2.6 && result.radius < 3.0);
+  assert.ok(result.radius > 1.8 && result.radius < 2.0);
   assert.equal(result.hud, '4,096');
   assert.equal(result.redOverlay, false);
   assert.ok(result.arenaWidth / result.stageWidth > 0.94, 'arena fills almost the whole stage width');

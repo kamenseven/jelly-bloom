@@ -198,7 +198,7 @@ model; normal contact remains contour based.
   is constrained; horizontal motion remains free. Refills use a dynamic cap at
   max(4, current largest tier / 4), capped at 256.
 - The level curve is open-ended: lazily generated tiers continue past 2048;
-  radius follows 0.30 × √1.5^index (2D area exactly ×1.5 per tier) with no
+  radius follows 0.30 × √1.4^index (2D area exactly ×1.4 per tier) with no
   additional global scale.
 - Tap/select one supply balloon, drag toward the target and release. The launch
   velocity is mapped from drag direction and distance; the dotted preview is a
