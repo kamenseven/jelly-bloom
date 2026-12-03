@@ -22,7 +22,6 @@ export interface SoftControllerDeps {
   onGameOver: () => void;
 }
 
-const GAME_RADIUS_SCALE = 0.85;
 const SUPPLY_Y = 1.24;
 const BUMPER_HOLD_SECONDS = 5;
 const SUPPLY_X = [-2.42, -0.81, 0.81, 2.42];
@@ -153,7 +152,7 @@ export class SoftGameController {
     return new SoftBody({
       id: ++this.bodySequence,
       level, x, y, vx, vy,
-      radius: level.radius * GAME_RADIUS_SCALE,
+      radius: level.radius,
       nodeCount: this.tuning.nodes,
     }, this.tuning);
   }
@@ -166,7 +165,7 @@ export class SoftGameController {
     const direction = side === 'left' ? 1 : -1;
     const wall = side === 'left' ? this.world.bounds.left : this.world.bounds.right;
     const level = this.pickSpawn();
-    const radius = level.radius * GAME_RADIUS_SCALE;
+    const radius = level.radius;
     const body = this.makeBall(level, wall + direction * (radius + 0.02),
       SUPPLY_Y, direction * 1.35, 0);
     this.supply[slot] = body;
@@ -391,7 +390,7 @@ export class SoftGameController {
           level: newLevel,
           x: midX,
           y: midY - 0.03,
-          radius: newLevel.radius * GAME_RADIUS_SCALE,
+          radius: newLevel.radius,
           nodeCount: this.tuning.nodes,
           vx: (a.centerVX + b.centerVX) * 0.22,
           vy: floating ? 0 : -0.35,

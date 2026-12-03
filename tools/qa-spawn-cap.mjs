@@ -14,7 +14,7 @@ try {
       controller.supply.forEach((body, index) => {
         const level = getLevel(value);
         body.level = level;
-        body.radius = level.radius * 0.85;
+        body.radius = level.radius;
         controller.supply[index] = body;
       });
       return controller.spawnCap();

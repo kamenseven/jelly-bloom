@@ -316,10 +316,10 @@ export class SoftGameRenderer {
 
     // Dreamy studio backdrop.
     const sky = ctx.createLinearGradient(0, 0, this.width, this.height);
-    sky.addColorStop(0, '#e9d9ff');
-    sky.addColorStop(0.34, '#ffdce9');
-    sky.addColorStop(0.7, '#ffe5d1');
-    sky.addColorStop(1, '#d6f4ff');
+    sky.addColorStop(0, '#f0b7d6');
+    sky.addColorStop(0.34, '#f7c0dc');
+    sky.addColorStop(0.7, '#efb2d0');
+    sky.addColorStop(1, '#e7c2e6');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, this.width, this.height);
 
@@ -331,7 +331,7 @@ export class SoftGameRenderer {
       this.height * 0.18,
       this.width * 0.55,
     );
-    glowA.addColorStop(0, 'rgba(255,255,255,0.55)');
+    glowA.addColorStop(0, 'rgba(255,236,248,0.34)');
     glowA.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = glowA;
     ctx.fillRect(0, 0, this.width, this.height);
@@ -344,7 +344,7 @@ export class SoftGameRenderer {
       this.height * 0.1,
       this.width * 0.45,
     );
-    glowB.addColorStop(0, 'rgba(255,186,222,0.28)');
+    glowB.addColorStop(0, 'rgba(255,137,190,0.34)');
     glowB.addColorStop(1, 'rgba(255,186,222,0)');
     ctx.fillStyle = glowB;
     ctx.fillRect(0, 0, this.width, this.height);
@@ -378,11 +378,6 @@ export class SoftGameRenderer {
     ctx.beginPath();
     ctx.ellipse(0, 7.5, 3.45, 0.45, 0, 0, TAU);
     ctx.fill();
-    // Darken the painted studio/glass only; live water balloons are drawn
-    // afterwards so they keep their saturated colour and contrast.
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = 'rgba(38, 23, 58, 0.42)';
-    ctx.fillRect(0, 0, this.width, this.height);
   }
 
   private setBgWorldTransform(ctx: CanvasRenderingContext2D): void {
@@ -624,13 +619,13 @@ export class SoftGameRenderer {
     ctx.closePath();
     ctx.lineJoin = 'round';
     ctx.lineWidth = 0.052;
-    ctx.strokeStyle = 'rgba(255,248,255,0.82)';
+    ctx.strokeStyle = 'rgba(86,58,108,0.88)';
     ctx.stroke();
     ctx.lineWidth = 0.016;
-    ctx.strokeStyle = 'rgba(76,50,101,0.62)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.58)';
     ctx.stroke();
-    // Top corner brackets stay light so the limits read on darker glass.
-    ctx.strokeStyle = 'rgba(255,248,255,0.92)';
+    // Top corner brackets read against the pink glass.
+    ctx.strokeStyle = 'rgba(86,58,108,0.9)';
     ctx.lineWidth = 0.035;
     ctx.lineCap = 'square';
     const arm = 0.28;

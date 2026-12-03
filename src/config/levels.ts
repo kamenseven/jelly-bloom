@@ -85,10 +85,10 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
   {
     name: '紫罗兰星尘',
-    color: '#bca4ff',
-    deep: '#583d99',
-    pale: '#eae2ff',
-    glow: '#a888ff',
+    color: '#9d4dff',
+    deep: '#4a168f',
+    pale: '#ecd9ff',
+    glow: '#c28cff',
     radius: 0.58,
     mass: 2.32,
     rainbow: 0.22,
@@ -116,10 +116,10 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
   {
     name: '人鱼珍珠',
-    color: '#ffd39a',
-    deep: '#8c5e3d',
-    pale: '#fff0d8',
-    glow: '#ffd27a',
+    color: '#4f6bff',
+    deep: '#1f319e',
+    pale: '#dbe3ff',
+    glow: '#8ba0ff',
     radius: 0.79,
     mass: 4.02,
     rainbow: 1,
@@ -127,10 +127,10 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
   {
     name: '极光星核',
-    color: '#b9a1ff',
-    deep: '#53418c',
-    pale: '#ece4ff',
-    glow: '#d6b3ff',
+    color: '#b7ff33',
+    deep: '#497a0d',
+    pale: '#eaffba',
+    glow: '#d3ff6a',
     radius: 0.88,
     mass: 4.8,
     rainbow: 1,
@@ -138,8 +138,10 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
 ];
 
+const LEVEL_AREA_GROWTH = 1.5;
+const LEVEL_RADIUS_GROWTH = Math.sqrt(LEVEL_AREA_GROWTH);
 export function radiusForLevelIndex(index: number): number {
-  return 0.30 * 1.16 ** index;
+  return 0.30 * LEVEL_RADIUS_GROWTH ** index;
 }
 
 function vivid(hex: string, factor: number): string {
@@ -154,12 +156,12 @@ function vivid(hex: string, factor: number): string {
 }
 export const LEVELS: JellyLevel[] = BASE_LEVELS.map((level, index) => ({
   ...level,
-  color: vivid(level.color, 1.35),
-  deep: vivid(level.deep, 1.12),
+  color: vivid(level.color, 1.5),
+  deep: vivid(level.deep, 1.15),
   pale: vivid(level.pale, 1.04),
-  glow: vivid(level.glow, 1.2),
-  // Tier area grows by 1.16^2 (~+34.6%) per merge. Levels above this table
-  // are generated lazily, so the water chain has no 2048 ceiling.
+  glow: vivid(level.glow, 1.3),
+  // 2D area grows by exactly 1.5× per tier; radius grows by √1.5.
+  // Levels above this table are generated lazily, so the chain has no cap.
   radius: radiusForLevelIndex(index),
   value: 2 ** (index + 1),
 }));

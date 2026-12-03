@@ -79,16 +79,18 @@ browser capabilities the game needs.
   height is held to keep the waiting row readable.
 - **No tier ceiling:** merging continues past 2048 with lazily generated
   levels/colours, so a maximum water ball no longer disappears.
-- **Full-width stage:** the jar uses almost the entire phone width, is tinted
-  darker for contrast, sits lower for thumb reach, and has chamfered bottom
-  corners. Two permanent pressure bars sit above the field outside the glass.
+- **Full-width pink stage:** the jar uses almost the entire phone width, sits
+  lower for thumb reach, and has chamfered bottom corners. Two permanent
+  pressure bars sit above the field outside the glass.
 - **Chain feedback** is shown in a compact HUD pill above the field, not over
   the water.
 - **Direct slingshot aim** with a live dotted parabolic trajectory, speed based
   on drag distance (maximum launch speed 10.5). Collisions use tier-weighted
   mass, so a large water ball shrugs off a small projectile.
-- **Saturated palette:** each tier is tinted toward a more vivid colour; the
-  512 tier is magenta instead of white.
+- **Candy palette:** every tier has a distinct high-saturation colour; 128 is
+  violet, 1024 royal blue and 2048 electric lime (no duplicate with 128).
+- **2D area ×1.5 per tier** (radius ×√1.5 ≈ 1.2247); there is no extra 0.85
+  global scale any more.
 - Numbers have no shadow, use one fixed 0.19-world-unit size, and follow a
   smoothed contour centre instead of jumping between sampled points.
 - **Active side bumpers:** gray semicircles at mid-wall are pressure sensors.
