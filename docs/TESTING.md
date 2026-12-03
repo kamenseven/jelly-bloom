@@ -23,7 +23,8 @@ Run at a 390 × 844 mobile-emulated viewport with real touch events:
 - four floating supply balloons entering from the side walls and merging
   immediately with any same-tier ball;
 - unlimited merge past 2048 with a generated 4096/8192 tier;
-- full-width arena and two permanent bumper gauges, with no red overlay;
+- full-width arena, lowered field, chamfered bottom corners, two permanent
+  bumper gauges, no red overlay, and chain feedback above the glass;
 - touch drag produces the dotted parabolic preview and launches a soft body;
 - equal-level merge, score, chain banner, floating score, highest-water record;
 - shake and reroll tools decrement and visibly respond;

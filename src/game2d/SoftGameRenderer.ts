@@ -81,8 +81,9 @@ export class SoftGameRenderer {
   private readonly glassTop = 0.02;
   private readonly glassFloor = 7.2;
   private readonly glassRadius = 0.52;
-  private readonly viewTop = -0.9;
-  private readonly viewBottom = 7.9;
+  private readonly glassChamfer = 0.58;
+  private readonly viewTop = -1.35;
+  private readonly viewBottom = 7.45;
 
   private particles: Particle[] = [];
   private rings: Ring[] = [];
@@ -377,6 +378,11 @@ export class SoftGameRenderer {
     ctx.beginPath();
     ctx.ellipse(0, 7.5, 3.45, 0.45, 0, 0, TAU);
     ctx.fill();
+    // Darken the painted studio/glass only; live water balloons are drawn
+    // afterwards so they keep their saturated colour and contrast.
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.fillStyle = 'rgba(38, 23, 58, 0.42)';
+    ctx.fillRect(0, 0, this.width, this.height);
   }
 
   private setBgWorldTransform(ctx: CanvasRenderingContext2D): void {
@@ -401,7 +407,7 @@ export class SoftGameRenderer {
     ctx.shadowColor = 'rgba(167, 115, 183, 0.12)';
     ctx.shadowBlur = 22;
     ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    this.roundRectPath(ctx, left - 0.05, top - 0.03, right - left + 0.1, floor - top + 0.22, radius + 0.05);
+    this.arenaPath(ctx, left - 0.05, right + 0.05, top - 0.03, floor + 0.02, radius + 0.05, this.glassChamfer + 0.05);
     ctx.fill();
     ctx.restore();
 
@@ -412,12 +418,12 @@ export class SoftGameRenderer {
     back.addColorStop(0.86, 'rgba(255, 216, 236, 0.25)');
     back.addColorStop(1, 'rgba(255, 245, 250, 0.4)');
     ctx.fillStyle = back;
-    this.roundRectPath(ctx, left, top, right - left, floor - top, radius);
+    this.arenaPath(ctx, left, right, top, floor, radius, this.glassChamfer);
     ctx.fill();
 
     // Frosted inner wall and subtle wet caustics.
     ctx.save();
-    this.roundRectPath(ctx, left, top, right - left, floor - top, radius);
+    this.arenaPath(ctx, left, right, top, floor, radius, this.glassChamfer);
     ctx.clip();
     const inner = ctx.createRadialGradient(0, 4.4, 0.1, 0, 4.4, 3.4);
     inner.addColorStop(0, 'rgba(154, 224, 255, 0.13)');
@@ -606,26 +612,31 @@ export class SoftGameRenderer {
   private drawArenaBoundary(ctx: CanvasRenderingContext2D, world: SoftBodyWorld): void {
     const { left, right, floor, ceiling } = world.bounds;
     const top = ceiling ?? 0;
+    const chamfer = world.bounds.chamfer ?? 0;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left, top, right - left, floor - top);
+    ctx.moveTo(left, top);
+    ctx.lineTo(right, top);
+    ctx.lineTo(right, floor - chamfer);
+    ctx.lineTo(right - chamfer, floor);
+    ctx.lineTo(left + chamfer, floor);
+    ctx.lineTo(left, floor - chamfer);
+    ctx.closePath();
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 0.064;
-    ctx.strokeStyle = 'rgba(86,58,108,0.9)';
+    ctx.lineWidth = 0.052;
+    ctx.strokeStyle = 'rgba(255,248,255,0.82)';
     ctx.stroke();
-    ctx.lineWidth = 0.017;
-    ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+    ctx.lineWidth = 0.016;
+    ctx.strokeStyle = 'rgba(76,50,101,0.62)';
     ctx.stroke();
-    // Corner brackets make the playfield limits unambiguous on light glass.
-    ctx.strokeStyle = 'rgba(86,58,108,0.92)';
+    // Top corner brackets stay light so the limits read on darker glass.
+    ctx.strokeStyle = 'rgba(255,248,255,0.92)';
     ctx.lineWidth = 0.035;
     ctx.lineCap = 'square';
     const arm = 0.28;
     ctx.beginPath();
     ctx.moveTo(left, top + arm); ctx.lineTo(left, top); ctx.lineTo(left + arm, top);
     ctx.moveTo(right - arm, top); ctx.lineTo(right, top); ctx.lineTo(right, top + arm);
-    ctx.moveTo(left, floor - arm); ctx.lineTo(left, floor); ctx.lineTo(left + arm, floor);
-    ctx.moveTo(right - arm, floor); ctx.lineTo(right, floor); ctx.lineTo(right, floor - arm);
     ctx.stroke();
     ctx.restore();
   }
@@ -638,14 +649,14 @@ export class SoftGameRenderer {
     const radius = this.glassRadius;
     ctx.save();
     // Front pane outline and a wet inner edge.
-    this.roundRectPath(ctx, left, top, right - left, floor - top, radius);
+    this.arenaPath(ctx, left, right, top, floor, radius, this.glassChamfer);
     ctx.strokeStyle = 'rgba(255,255,255,0.8)';
     ctx.lineWidth = 0.035;
     ctx.stroke();
     ctx.strokeStyle = 'rgba(160, 126, 188, 0.24)';
     ctx.lineWidth = 0.085;
     ctx.stroke();
-    this.roundRectPath(ctx, left, top, right - left, floor - top, radius);
+    this.arenaPath(ctx, left, right, top, floor, radius, this.glassChamfer);
     ctx.clip();
     // Diagonal sheen.
     const sheen = ctx.createLinearGradient(left + 0.9, 0, 0.3, this.glassFloor);
@@ -703,6 +714,28 @@ export class SoftGameRenderer {
     return Math.max(-0.25, landing - 0.03);
   }
 
+  private arenaPath(
+    ctx: CanvasRenderingContext2D,
+    left: number,
+    right: number,
+    top: number,
+    floor: number,
+    radius: number,
+    chamfer: number,
+  ): void {
+    const r = Math.min(radius, (right - left) / 2, (floor - top) / 2);
+    ctx.beginPath();
+    ctx.moveTo(left + r, top);
+    ctx.lineTo(right - r, top);
+    ctx.quadraticCurveTo(right, top, right, top + r);
+    ctx.lineTo(right, floor - chamfer);
+    ctx.lineTo(right - chamfer, floor);
+    ctx.lineTo(left + chamfer, floor);
+    ctx.lineTo(left, floor - chamfer);
+    ctx.lineTo(left, top + r);
+    ctx.quadraticCurveTo(left, top, left + r, top);
+    ctx.closePath();
+  }
   private roundRectPath(
     ctx: CanvasRenderingContext2D,
     x: number,

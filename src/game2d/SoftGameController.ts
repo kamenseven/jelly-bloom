@@ -67,6 +67,7 @@ export class SoftGameController {
         right: WATER_GAME.container.innerWidth / 2,
         floor: WATER_GAME.container.floorY,
         ceiling: WATER_GAME.container.topY,
+        chamfer: WATER_GAME.container.cornerChamfer,
       },
       this.tuning,
     );

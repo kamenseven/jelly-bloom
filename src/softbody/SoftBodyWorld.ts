@@ -7,6 +7,7 @@ export interface ContainerBounds {
   right: number;
   floor: number;
   ceiling?: number;
+  chamfer?: number;
 }
 
 export interface BumperState {
@@ -441,6 +442,26 @@ export class SoftBodyWorld {
           body.py[i] = floor - margin;
           if (dy > pen) pen = dy;
           floorTouch = true;
+        }
+        const chamfer = this.bounds.chamfer ?? 0;
+        if (chamfer > 0) {
+          const fromFloor = floor - body.py[i];
+          if (fromFloor < chamfer) {
+            const leftLimit = left + chamfer - fromFloor;
+            if (body.px[i] < leftLimit) {
+              const dx = leftLimit - body.px[i];
+              body.px[i] = leftLimit;
+              if (dx > pen) pen = dx;
+              floorTouch = true;
+            }
+            const rightLimit = right - chamfer + fromFloor;
+            if (body.px[i] > rightLimit) {
+              const dx = body.px[i] - rightLimit;
+              body.px[i] = rightLimit;
+              if (dx > pen) pen = dx;
+              floorTouch = true;
+            }
+          }
         }
         if (pen > 0 || side || floorTouch) {
           body.contactMask[i] = 1;

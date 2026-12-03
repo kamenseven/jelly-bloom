@@ -221,7 +221,9 @@ model; normal contact remains contour based.
 
 The 2D camera maps world units to the stage with a uniform scale. The vertical
 view is cropped to the arena so width, not browser chrome height, determines the
-scale; on mobile the glass uses ~96% of the screen width.
+scale; on mobile the glass uses ~96% of the screen width. The bottom-left and
+bottom-right container corners are 45-degree chamfers of 0.58 world units, and
+the same chamfer is traced by the glass and the collision walls.
 
 ## 7. Rendering
 

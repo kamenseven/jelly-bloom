@@ -70,6 +70,7 @@ export const WATER_GAME = {
     outerWidth: 6.66,
     outerBottom: 7.5,
     cornerRadius: 0.52,
+    cornerChamfer: 0.58,
     dangerY: 4.55,
     warningY: 5.25,
     spawnY: -0.95,
