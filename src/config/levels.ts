@@ -105,10 +105,10 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
   {
     name: '彩虹糖心',
-    color: '#ffffff',
-    deep: '#6a477b',
-    pale: '#ffffff',
-    glow: '#ffb7e9',
+    color: '#ff5fc8',
+    deep: '#8e2368',
+    pale: '#ffd8ef',
+    glow: '#ff9de7',
     radius: 0.71,
     mass: 3.32,
     rainbow: 0.9,
@@ -116,10 +116,10 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
   {
     name: '人鱼珍珠',
-    color: '#fff4e9',
-    deep: '#8c6d60',
-    pale: '#ffffff',
-    glow: '#b7f5ff',
+    color: '#ffd39a',
+    deep: '#8c5e3d',
+    pale: '#fff0d8',
+    glow: '#ffd27a',
     radius: 0.79,
     mass: 4.02,
     rainbow: 1,
@@ -127,10 +127,10 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
   },
   {
     name: '极光星核',
-    color: '#fff0ff',
-    deep: '#75516f',
-    pale: '#ffffff',
-    glow: '#ffd7a1',
+    color: '#b9a1ff',
+    deep: '#53418c',
+    pale: '#ece4ff',
+    glow: '#d6b3ff',
     radius: 0.88,
     mass: 4.8,
     rainbow: 1,
@@ -142,8 +142,22 @@ export function radiusForLevelIndex(index: number): number {
   return 0.30 * 1.16 ** index;
 }
 
+function vivid(hex: string, factor: number): string {
+  const value = hex.replace('#', '');
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  const gray = r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const mix = (channel: number) =>
+    Math.max(0, Math.min(255, Math.round(gray + (channel - gray) * factor)));
+  return `#${[mix(r), mix(g), mix(b)].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+}
 export const LEVELS: JellyLevel[] = BASE_LEVELS.map((level, index) => ({
   ...level,
+  color: vivid(level.color, 1.35),
+  deep: vivid(level.deep, 1.12),
+  pale: vivid(level.pale, 1.04),
+  glow: vivid(level.glow, 1.2),
   // Tier area grows by 1.16^2 (~+34.6%) per merge. Levels above this table
   // are generated lazily, so the water chain has no 2048 ceiling.
   radius: radiusForLevelIndex(index),
@@ -163,7 +177,7 @@ export function getLevel(value: number): JellyLevel {
     const safeIndex = Math.max(0, Math.floor(Math.log2(normalized)) - 1);
     return getLevel(2 ** (safeIndex + 1));
   }
-  const palette = BASE_LEVELS[index % BASE_LEVELS.length];
+  const palette = LEVELS[index % LEVELS.length];
   const level: JellyLevel = {
     ...palette,
     value: normalized,

@@ -28,7 +28,11 @@ Run at a 390 × 844 mobile-emulated viewport with real touch events:
 - equal-level merge, score, chain banner, floating score, highest-water record;
 - shake and reroll tools decrement and visibly respond;
 - bumper contacts accumulate compression without affecting ball paths;
-  both plates fully retracted for five seconds opens the overlay;
+  full recovery takes 0.5 s and both plates must stay retracted for 5 s;
+- only supply height is constrained; horizontal supply motion is free;
+- 2-tier projectile nudges a 32-tier ball (measured 0.081 vs 0.373 reverse)
+  without punting it; launch speed is capped at 10.5;
+- 512 renders magenta, not white; labels have no shadow and are smoothed.
 - waiting/field cross-tier merges, dynamic spawn cap and fixed label clipping;
 - pause/resume, restart from pause, home from game over;
 - no page scroll and no console errors in the flow test;

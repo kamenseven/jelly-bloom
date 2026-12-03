@@ -57,7 +57,6 @@ export class SoftGameController {
   private bumperHold = 0;
   private entrySide: 'left' | 'right' = 'left';
   private nextEntryAt = 0;
-  private readonly floatingAcceleration = { x: 0, y: 0 };
 
   constructor(deps: SoftControllerDeps) {
     this.deps = deps;
@@ -71,7 +70,6 @@ export class SoftGameController {
       },
       this.tuning,
     );
-    this.world.bodyAcceleration = (body) => this.supplyAcceleration(body);
     this.world.constrainBody = (body) => this.alignSupply(body);
     this.currentLevel = getLevel(2);
     this.nextLevel = getLevel(2);
@@ -168,7 +166,7 @@ export class SoftGameController {
     const wall = side === 'left' ? this.world.bounds.left : this.world.bounds.right;
     const level = this.pickSpawn();
     const radius = level.radius * GAME_RADIUS_SCALE;
-    const body = this.makeBall(level, wall - direction * (radius + 0.03),
+    const body = this.makeBall(level, wall + direction * (radius + 0.02),
       SUPPLY_Y, direction * 1.35, 0);
     this.supply[slot] = body;
     this.world.addSideEntry(body, side);
@@ -176,43 +174,16 @@ export class SoftGameController {
     this.nextEntryAt = this.time + 0.23;
   }
 
-  private supplyAcceleration(body: SoftBody): { x: number; y: number } | undefined {
-    const slot = this.supply.indexOf(body);
-    if (slot < 0) return undefined;
-    // A soft restoring force keeps the choices near the top. Collisions can
-    // displace them, and the incoming balls travel across the same physics space.
-    const phase = this.time * 2.2 + slot * Math.PI;
-    const x = SUPPLY_X[slot] + Math.sin(phase) * 0.19;
-    if (
-      !Number.isFinite(body.readyAt) &&
-      Math.abs(body.centerX - SUPPLY_X[slot]) < 0.28 &&
-      Math.abs(body.centerVX) < 0.65 &&
-      Math.abs(body.centerY - SUPPLY_Y) < 0.12
-    ) {
-      body.readyAt = this.time + 0.15;
-    }
-
-    this.floatingAcceleration.x = clamp((x - body.centerX) * 11 - body.centerVX * 2.9, -21, 21);
-    this.floatingAcceleration.y = 0;
-    return this.floatingAcceleration;
-  }
-
   private alignSupply(body: SoftBody): void {
     if (!this.supply.includes(body)) return;
-    const slot = this.supply.indexOf(body);
-    if (slot < 0) return;
     body.updateCenter();
-    const targetX = SUPPLY_X[slot] + Math.sin(this.time * 2.2 + slot * Math.PI) * 0.19;
-    // Entry stays physical and slow. The pull toward the row only becomes
-    // firm near the target slot, so a new choice is collideable from birth.
-    const nearSlot = Math.abs(body.centerX - targetX) < 0.62 && Math.abs(body.centerVX) < 1.1;
-    const shiftX = (targetX - body.centerX) * (nearSlot ? 0.24 : 0.035);
+    // Supply choices have no fixed horizontal slot: they keep their side-entry
+    // velocity and any collision push. Only their height is constrained so the
+    // waiting row stays readable while the balls remain fully physical in x.
     const shiftY = SUPPLY_Y - body.centerY;
-    for (let i = 0; i < body.n; i++) body.correctBodyContact(i, shiftX, shiftY);
-    body.centerX = targetX;
+    for (let i = 0; i < body.n; i++) body.correctBodyContact(i, 0, shiftY);
     body.centerY = SUPPLY_Y;
   }
-
   pickSupply(worldX: number, worldY: number): boolean {
     if (!this.active || this.over) return false;
     let nearest = 0.49 ** 2;
@@ -255,7 +226,7 @@ export class SoftGameController {
     const dy = this.aimY - body.centerY;
     const distance = Math.hypot(dx, dy);
     if (distance < 0.06) return { vx: 0, vy: 0 };
-    const speed = clamp(distance * 3.7, 4.5, 15);
+    const speed = clamp(distance * 3.2, 4.2, 10.5);
     return { vx: dx * speed / distance, vy: dy * speed / distance };
   }
 

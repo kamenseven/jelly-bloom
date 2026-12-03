@@ -538,7 +538,7 @@ export class SoftBodyWorld {
     }
   }
   private updateBumperProgress(dt: number): void {
-    const recovery = 0.08 * dt;
+    const recovery = 2.0 * dt;
     for (const bumper of [this.bumpers.left, this.bumpers.right]) {
       if (!bumper.enabled) continue;
       // No artificial cap: a fast body can ram the plate in immediately. The
@@ -587,9 +587,11 @@ export class SoftBodyWorld {
         this.recoveryPairs.delete(key);
         continue;
       }
-      const sum = a.n + b.n;
-      const moveA = correction * b.n / sum;
-      const moveB = correction * a.n / sum;
+      const invA = a.inverseMass;
+      const invB = b.inverseMass;
+      const invSum = invA + invB;
+      const moveA = correction * invA / invSum;
+      const moveB = correction * invB / invSum;
       for (let i = 0; i < a.n; i++) a.correctBodyContact(i, -nx * moveA, -ny * moveA);
       for (let i = 0; i < b.n; i++) b.correctBodyContact(i, nx * moveB, ny * moveB);
       a.touched = true;
@@ -612,10 +614,12 @@ export class SoftBodyWorld {
       const penetration = Math.min(MAX_RECOVERY_PER_PASS, margin - signed);
       if (penetration <= 0 || dist > Math.max(0.14, margin * 2)) continue;
       const w = 1 - t;
-      const correction = penetration / (1 + w * w + t * t);
-      a.correctBodyContact(ai, nx * correction, ny * correction);
-      b.correctBodyContact(bi, -nx * correction * w, -ny * correction * w);
-      b.correctBodyContact(bj, -nx * correction * t, -ny * correction * t);
+      const invA = a.inverseMass;
+      const invB = b.inverseMass;
+      const correction = penetration / (invA + invB * (w * w + t * t));
+      a.correctBodyContact(ai, nx * correction * invA, ny * correction * invA);
+      b.correctBodyContact(bi, -nx * correction * invB * w, -ny * correction * invB * w);
+      b.correctBodyContact(bj, -nx * correction * invB * t, -ny * correction * invB * t);
       a.touched = true;
       b.touched = true;
       this.touchingPairs.add(this.pairKey(a, b));
@@ -632,8 +636,11 @@ export class SoftBodyWorld {
       for (let i = 0; i < b.n; i++) speedB += b.vx[i] * nx + b.vy[i] * ny;
       const closing = speedA / a.n - speedB / b.n;
       if (closing <= 0) continue;
-      const shiftA = closing * b.n / (a.n + b.n);
-      const shiftB = closing * a.n / (a.n + b.n);
+      const invA = a.inverseMass;
+      const invB = b.inverseMass;
+      const invSum = invA + invB;
+      const shiftA = closing * invA / invSum;
+      const shiftB = closing * invB / invSum;
       for (let i = 0; i < a.n; i++) {
         a.vx[i] -= shiftA * nx;
         a.vy[i] -= shiftA * ny;
@@ -659,13 +666,15 @@ export class SoftBodyWorld {
       const normalVelocity = (a.vx[ai] - w * b.vx[bi] - t * b.vx[bj]) * nx
         + (a.vy[ai] - w * b.vy[bi] - t * b.vy[bj]) * ny;
       if (normalVelocity >= 0) continue;
-      const impulse = -normalVelocity / (1 + w * w + t * t);
-      a.vx[ai] += nx * impulse;
-      a.vy[ai] += ny * impulse;
-      b.vx[bi] -= nx * impulse * w;
-      b.vy[bi] -= ny * impulse * w;
-      b.vx[bj] -= nx * impulse * t;
-      b.vy[bj] -= ny * impulse * t;
+      const invA = a.inverseMass;
+      const invB = b.inverseMass;
+      const impulse = -normalVelocity / (invA + invB * (w * w + t * t));
+      a.vx[ai] += nx * impulse * invA;
+      a.vy[ai] += ny * impulse * invA;
+      b.vx[bi] -= nx * impulse * invB * w;
+      b.vy[bi] -= ny * impulse * invB * w;
+      b.vx[bj] -= nx * impulse * invB * t;
+      b.vy[bj] -= ny * impulse * invB * t;
     }
   }
 

@@ -36,6 +36,13 @@ export class SoftBody {
   levelValue: number;
   radius: number;
   readonly seed: number;
+  /** Area-proportional inertia used to keep a large ball from being launched
+   *  around by a small projectile. */
+  get inverseMass(): number {
+    // Tier value is the game's mass proxy: a 32-tier water ball should shrug
+    // off a launched 2-tier ball instead of being punted across the arena.
+    return 1 / Math.max(1, this.levelValue);
+  }
 
   px: Float32Array;
   py: Float32Array;

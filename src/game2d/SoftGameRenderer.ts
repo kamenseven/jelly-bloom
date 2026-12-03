@@ -81,8 +81,8 @@ export class SoftGameRenderer {
   private readonly glassTop = 0.02;
   private readonly glassFloor = 7.2;
   private readonly glassRadius = 0.52;
-  private readonly viewTop = -1.95;
-  private readonly viewBottom = 8.02;
+  private readonly viewTop = -0.9;
+  private readonly viewBottom = 7.9;
 
   private particles: Particle[] = [];
   private rings: Ring[] = [];

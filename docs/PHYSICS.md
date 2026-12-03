@@ -194,14 +194,19 @@ model; normal contact remains contour based.
 `SoftGameController` owns the world and preserves the original loop:
 
 - Four floating supply balloons enter from alternating side walls with a low
-  initial velocity and participate in contacts/merges from birth. Refills use
-  a dynamic cap at max(4, current largest tier / 4), capped at 256.
+  initial velocity and participate in contacts/merges from birth. Only height
+  is constrained; horizontal motion remains free. Refills use a dynamic cap at
+  max(4, current largest tier / 4), capped at 256.
 - The level curve is open-ended: lazily generated tiers continue past 2048,
   while the radius follows 0.30 × 1.16^index before the 0.85 game scale.
 - Tap/select one supply balloon, drag toward the target and release. The launch
   velocity is mapped from drag direction and distance; the dotted preview is a
   real gravity parabola.
 - Same-level contact merges; `readyAt` prevents same-step double merges.
+- Inter-body position and impulse corrections are weighted by inverse tier mass
+  (`1 / value`), so small projectiles cannot punt a 32/512-tier ball.
+- Contact spacing is 0.032 world units, self-collision distance 0.030, and the
+  base XPBD iteration count is 8; contact damping is 0.55.
 - Merged body spawns at the midpoint; the visual pop uses the new age.
 - Chain multiplier, external score feed, best score/highest tier persistence.
 - The stage expands to the full mobile width; two permanent left/right
@@ -209,13 +214,14 @@ model; normal contact remains contour based.
 - **Two active side bumpers:** their semicircles are pressure sensors, not
   colliders. Contact removes no velocity and moves no nodes, so they cannot
   alter a ball trajectory. Compression follows inward speed without a rate
-  cap, recovers with a spring when contact ends, and both fully retracted for
-  5 seconds is the game-over condition.
+  cap, recovers at 2.0 progress/second (full recovery in 0.5 s), and both fully
+  retracted for 5 seconds is the game-over condition.
 - Tools: shake applies node impulses; swap rerolls the four supply balloons.
 - Tool charges, pause, restart, home and page-visibility pause are retained.
 
-The 2D camera maps world units to the stage with a uniform scale (`spline`
-floor/glass and collisions are independent of CSS size).
+The 2D camera maps world units to the stage with a uniform scale. The vertical
+view is cropped to the arena so width, not browser chrome height, determines the
+scale; on mobile the glass uses ~96% of the screen width.
 
 ## 7. Rendering
 

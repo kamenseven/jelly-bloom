@@ -104,7 +104,9 @@ function crossingCount(a, b) {
     deformed ||= Math.abs((a.right - a.left) - 2 * a.radius) > 0.02;
   }
   assert.ok(touched && deformed, 'oblique impact should register contact and deform the membrane');
-  assert.ok(b.centerVX > 0.1, 'normal contact should transfer momentum to the other body');
+  console.log('Oblique velocities', { heavyVX: b.centerVX, lightVX: a.centerVX });
+  assert.ok(b.centerVX > 0, 'normal contact should transfer some momentum to the heavy body');
+  assert.ok(b.centerVX < 0.35, 'a 2-tier hit must not punt a 32-tier ball');
   assert.ok(peakEnergy < 1.02 * initialEnergy, 'collision must not spike energy');
   assert.ok(peakSpin < 9, 'off-center impact must not produce violent spin');
   assert.ok(crossingFrames <= 2 && crossingCount(a, b) === 0, 'the membranes must not remain crossed');

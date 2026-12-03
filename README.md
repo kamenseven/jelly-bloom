@@ -74,17 +74,24 @@ browser capabilities the game needs.
 
 ### The game
 
-- **Four selectable supply balloons** enter from the side walls at low speed,
-  collide and merge immediately, and refill automatically.
+- **Four selectable supply balloons** enter from the side walls at low speed
+  and collide/merge immediately. Their horizontal position is free; only their
+  height is held to keep the waiting row readable.
 - **No tier ceiling:** merging continues past 2048 with lazily generated
   levels/colours, so a maximum water ball no longer disappears.
 - **Full-width stage:** the jar uses almost the entire phone width; the two
   permanent pressure bars sit above the field outside the glass.
 - **Direct slingshot aim** with a live dotted parabolic trajectory, speed based
-  on drag distance; the launch is a real soft-body projectile under gravity.
+  on drag distance (maximum launch speed 10.5). Collisions use tier-weighted
+  mass, so a large water ball shrugs off a small projectile.
+- **Saturated palette:** each tier is tinted toward a more vivid colour; the
+  512 tier is magenta instead of white.
+- Numbers have no shadow, use one enlarged fixed size, and follow a smoothed
+  contour centre instead of jumping between sampled points.
 - **Active side bumpers:** gray semicircles at mid-wall are pressure sensors.
   Fast bodies push them in without changing their trajectory; both fully
-  compressed for 5 seconds ends the round, otherwise they spring back.
+  compressed for 5 seconds ends the round, otherwise they spring back in
+  about 0.5 seconds.
 - **Clear solid silhouettes:** one saturated fill, a single small reflection
   and **no ball outline**. Numbers use one fixed size and are clipped inside
   the live contour, so they never float outside a deformed ball.
