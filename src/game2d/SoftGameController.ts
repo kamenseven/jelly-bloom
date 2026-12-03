@@ -164,7 +164,17 @@ export class SoftGameController {
     const side = this.entrySide;
     const direction = side === 'left' ? 1 : -1;
     const wall = side === 'left' ? this.world.bounds.left : this.world.bounds.right;
-    const level = this.pickSpawn();
+    let neighborLevel: number | undefined;
+    let neighborDistance = Infinity;
+    for (const existing of this.supply) {
+      if (!existing) continue;
+      const distance = Math.abs(existing.centerX - wall);
+      if (distance < neighborDistance) {
+        neighborDistance = distance;
+        neighborLevel = existing.level.value;
+      }
+    }
+    const level = this.pickSpawn(neighborLevel);
     const radius = level.radius;
     const body = this.makeBall(level, wall + direction * (radius + 0.02),
       SUPPLY_Y, direction * 1.35, 0);
@@ -476,9 +486,13 @@ export class SoftGameController {
     return Math.min(256, Math.max(4, cap));
   }
 
-  private pickSpawn(): JellyLevel {
+  private pickSpawn(excludeValue?: number): JellyLevel {
     const cap = this.spawnCap();
-    const eligible = LEVELS.filter((level) => level.value <= cap);
+    const allEligible = LEVELS.filter((level) => level.value <= cap);
+    // A fresh side-entry choice must differ from the waiting ball nearest that
+    // wall; otherwise the player sees an immediately duplicated neighbour.
+    const filtered = allEligible.filter((level) => level.value !== excludeValue);
+    const eligible = filtered.length ? filtered : allEligible;
     // Geometric decay 0.62: 2 is most common, high tiers become rarer.
     const weights = eligible.map((_, index) => 0.62 ** index);
     const total = weights.reduce((sum, weight) => sum + weight, 0);

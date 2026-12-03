@@ -76,7 +76,8 @@ browser capabilities the game needs.
 
 - **Four selectable supply balloons** enter from the side walls at low speed
   and collide/merge immediately. Their horizontal position is free; only their
-  height is held to keep the waiting row readable.
+  height is held to keep the waiting row readable. New refills exclude the tier
+  of the nearest waiting ball on that entry side.
 - **No tier ceiling:** merging continues past 2048 with lazily generated
   levels/colours, so a maximum water ball no longer disappears.
 - **Full-width pink stage:** the jar uses almost the entire phone width, sits
