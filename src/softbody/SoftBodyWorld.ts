@@ -46,6 +46,30 @@ interface ContactScratch {
 const CONTACT_BUDGET = 1600;
 const MAX_RECOVERY_PER_PASS = 0.045;
 const MAX_CONTACT_MASS_RATIO = 32;
+const LARGE_RECOVERY_RADIUS = 1.2;
+const DIAGONAL = Math.SQRT1_2;
+const RECOVERY_AXES: ReadonlyArray<readonly [number, number]> = [
+  [0, 1], [0, -1], [1, 0], [-1, 0],
+  [DIAGONAL, DIAGONAL], [-DIAGONAL, -DIAGONAL],
+  [DIAGONAL, -DIAGONAL], [-DIAGONAL, DIAGONAL],
+];
+
+interface RecoveryPair {
+  a: SoftBody;
+  b: SoftBody;
+  nx: number;
+  ny: number;
+  large: boolean;
+  active?: boolean;
+}
+
+function projectionDepth(a: SoftBody, b: SoftBody, nx: number, ny: number): number {
+  let lead = -Infinity;
+  let trail = Infinity;
+  for (let i = 0; i < a.n; i++) lead = Math.max(lead, a.px[i] * nx + a.py[i] * ny);
+  for (let i = 0; i < b.n; i++) trail = Math.min(trail, b.px[i] * nx + b.py[i] * ny);
+  return lead - trail;
+}
 
 function containsPoint(body: SoftBody, x: number, y: number): boolean {
   let inside = false;
@@ -107,7 +131,7 @@ export class SoftBodyWorld {
   private contactCount = 0;
   private nearestEdge: number[] = [];
   private nearestDistance: number[] = [];
-  private recoveryPairs = new Map<number, { a: SoftBody; b: SoftBody; nx: number; ny: number }>();
+  private recoveryPairs = new Map<number, RecoveryPair>();
   /** Optional position constraint for game-controlled bodies, applied before walls. */
   constrainBody?: (body: SoftBody) => void;
   private stepPenetration = 0;
@@ -201,6 +225,7 @@ export class SoftBodyWorld {
 
       const detectStart = performance.now();
       this.findRecoveryPairs();
+      this.solveLargeBodyRecovery();
       this.buildBroadphaseAndContacts();
       detectMs += performance.now() - detectStart;
       candidateEdges += this.edgeHash.packedBodies.length;
@@ -305,23 +330,124 @@ export class SoftBodyWorld {
         const dx = second.centerX - first.centerX;
         const dy = second.centerY - first.centerY;
         const distance = Math.hypot(dx, dy);
-        if (distance > 0.68 * (first.radius + second.radius)) continue;
-        // A centroid inside the opposite membrane signals a body that has
-        // crossed the contact patch, rather than an ordinary deep dent.
-        if (!containsPoint(first, second.centerX, second.centerY) &&
-            !containsPoint(second, first.centerX, first.centerY)) continue;
-        if (distance > 1e-5) {
-          this.recoveryPairs.set(key, { a: first, b: second, nx: dx / distance, ny: dy / distance });
+        const large = Math.max(first.radius, second.radius) >= LARGE_RECOVERY_RADIUS;
+        if (large) {
+          // Big, coarsely sampled membranes can cross with both centroids
+          // outside. Test actual interior depth beyond the hash capture range.
+          const depth = Math.max(0.13, contactMargin * 2.5);
+          if (!this.hasDeepNode(first, second, depth) && !this.hasDeepNode(second, first, depth)) continue;
+          const pair = { a: first, b: second, nx: 0, ny: 1, large };
+          this.chooseLargeRecoveryAxis(pair, dx, dy, distance);
+          this.recoveryPairs.set(key, pair);
         } else {
-          // Exactly concentric bodies lack a geometric exit direction.
-          // Prefer horizontal separation so a nested body can escape the floor.
-          this.recoveryPairs.set(key, { a: first, b: second, nx: first.id < second.id ? 1 : -1, ny: 0 });
+          if (distance > 0.68 * (first.radius + second.radius)) continue;
+          // Preserve the original concentric-body recovery for small balls.
+          if (!containsPoint(first, second.centerX, second.centerY) &&
+              !containsPoint(second, first.centerX, first.centerY)) continue;
+          const nx = distance > 1e-5 ? dx / distance : first.id < second.id ? 1 : -1;
+          const ny = distance > 1e-5 ? dy / distance : 0;
+          this.recoveryPairs.set(key, { a: first, b: second, nx, ny, large });
         }
         seen.add(key);
       }
     }
     for (const key of this.recoveryPairs.keys()) {
       if (!seen.has(key)) this.recoveryPairs.delete(key);
+    }
+  }
+
+  private hasDeepNode(a: SoftBody, b: SoftBody, depth: number): boolean {
+    node: for (let i = 0; i < a.n; i++) {
+      const x = a.px[i];
+      const y = a.py[i];
+      if (x - b.left <= depth || b.right - x <= depth || y - b.top <= depth || b.bottom - y <= depth ||
+          !containsPoint(b, x, y)) continue;
+      for (let j = 0; j < b.n; j++) {
+        const k = (j + 1) % b.n;
+        closestOnSegment(x, y, b.px[j], b.py[j], b.px[k], b.py[k], this.contactScratch);
+        if (this.contactScratch.dist <= depth) continue node;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** Maximum rigid travel before worsening penetration against a container plane. */
+  private wallTravel(body: SoftBody, dx: number, dy: number): number {
+    const { left, right, floor, ceiling, chamfer = 0 } = this.bounds;
+    const margin = this.tuning.wallMargin;
+    const entry = this.sideEntries.get(body);
+    let travel = Infinity;
+    if (dx > 1e-8 && entry !== 'right') travel = Math.min(travel, (right - margin - body.right) / dx);
+    if (dx < -1e-8 && entry !== 'left') travel = Math.min(travel, (body.left - left - margin) / -dx);
+    if (dy > 1e-8) travel = Math.min(travel, (floor - margin - body.bottom) / dy);
+    if (dy < -1e-8 && ceiling !== undefined) travel = Math.min(travel, (body.top - ceiling - margin) / -dy);
+    if (chamfer > 0 && (dy - dx > 1e-8 || dy + dx > 1e-8)) {
+      for (let i = 0; i < body.n; i++) {
+        if (dy - dx > 1e-8) {
+          travel = Math.min(travel, (body.px[i] - body.py[i] - left - chamfer + floor) / (dy - dx));
+        }
+        if (dy + dx > 1e-8) {
+          travel = Math.min(travel, (right - chamfer + floor - body.px[i] - body.py[i]) / (dy + dx));
+        }
+      }
+    }
+    return Math.max(0, travel);
+  }
+
+  private chooseLargeRecoveryAxis(pair: RecoveryPair, dx: number, dy: number, distance: number): void {
+    let best = Infinity;
+    const { a, b } = pair;
+    // Prefer the shortest feasible exit. In a tight pile keep the best
+    // achievable direction, and let membrane constraints make more room.
+    for (let i = distance > 1e-5 ? -1 : 0; i < RECOVERY_AXES.length; i++) {
+      const [nx, ny] = i < 0 ? [dx / distance, dy / distance] : RECOVERY_AXES[i];
+      const depth = projectionDepth(a, b, nx, ny) + this.tuning.contactMargin;
+      const available = this.wallTravel(a, -nx, -ny) + this.wallTravel(b, nx, ny);
+      const score = depth + 6 * Math.max(0, depth - available);
+      if (score < best - 1e-5) {
+        best = score;
+        pair.nx = nx;
+        pair.ny = ny;
+      }
+    }
+  }
+
+  private solveLargeBodyRecovery(): void {
+    for (const [key, pair] of this.recoveryPairs) {
+      if (!pair.large) continue;
+      const { a, b, nx, ny } = pair;
+      const depth = projectionDepth(a, b, nx, ny);
+      const margin = this.tuning.contactMargin;
+      if (depth <= -margin + 1e-5) {
+        this.recoveryPairs.delete(key);
+        continue;
+      }
+      // A recovery takes several fixed steps but does not depend on solver
+      // iteration count. Transfer unused travel from a wall-pinned body.
+      const cap = Math.max(0.12, Math.min(a.radius, b.radius) * 0.22);
+      const travelA = this.wallTravel(a, -nx, -ny);
+      const travelB = this.wallTravel(b, nx, ny);
+      const correction = Math.min(cap, depth + margin, travelA + travelB);
+      pair.active = correction > 1e-5;
+      if (!pair.active) {
+        // Avoid holding a rigid pair indefinitely if another constraint has
+        // blocked the original exit. Re-evaluate using current geometry.
+        const dx = b.centerX - a.centerX;
+        const dy = b.centerY - a.centerY;
+        this.chooseLargeRecoveryAxis(pair, dx, dy, Math.hypot(dx, dy));
+      } else {
+        const weightA = Math.max(1 / (1 + MAX_CONTACT_MASS_RATIO), Math.min(
+          MAX_CONTACT_MASS_RATIO / (1 + MAX_CONTACT_MASS_RATIO), a.inverseMass / (a.inverseMass + b.inverseMass),
+        ));
+        const moveA = Math.min(travelA, Math.max(correction * weightA, correction - travelB));
+        const moveB = correction - moveA;
+        a.translateBodyContact(-nx * moveA, -ny * moveA);
+        b.translateBodyContact(nx * moveB, ny * moveB);
+      }
+      a.touched = true;
+      b.touched = true;
+      this.touchingPairs.add(key);
     }
   }
 
@@ -392,7 +518,8 @@ export class SoftBodyWorld {
           if (this.nearestDistance[eb] > captureDepth) continue;
           const other = this.bodies[eb];
           const key = this.pairKey(body, other);
-          if (this.recoveryPairs.has(key)) continue;
+          const recovery = this.recoveryPairs.get(key);
+          if (recovery && (!recovery.large || recovery.active)) continue;
           const edge = this.nearestEdge[eb];
           const signed = this.readBodyContact(body, i, other, edge);
           if (signed > detectionMargin) continue;
@@ -544,12 +671,17 @@ export class SoftBodyWorld {
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         if (body.merging) continue;
+        // Test the whole membrane segment, including its interior. On large
+        // water balls the wall contact can lie between widely spaced nodes.
         for (let i = 0; i < body.n; i++) {
-          const dx = body.px[i] - centerX;
-          const dy = body.py[i] - (bumper.y);
-          if (dx * dx + dy * dy >= (reach + 0.008) ** 2) continue;
+          const j = (i + 1) % body.n;
+          closestOnSegment(centerX, bumper.y, body.px[i], body.py[i],
+            body.px[j], body.py[j], this.contactScratch);
+          if (this.contactScratch.dist > reach + 0.012) continue;
           this.bumperContactSides.add(bumper.side);
-          const inward = bumper.side === 'left' ? -body.vx[i] : body.vx[i];
+          const t = this.contactScratch.t;
+          const vx = body.vx[i] * (1 - t) + body.vx[j] * t;
+          const inward = bumper.side === 'left' ? -vx : vx;
           if (inward > maxInward) maxInward = inward;
         }
       }
@@ -599,12 +731,9 @@ export class SoftBodyWorld {
   private solveBodyRecovery(): void {
     if (!this.recoveryPairs.size) return;
     const margin = this.tuning.contactMargin;
-    for (const [key, { a, b, nx, ny }] of this.recoveryPairs) {
-      let lead = -Infinity;
-      let trail = Infinity;
-      for (let i = 0; i < a.n; i++) lead = Math.max(lead, a.px[i] * nx + a.py[i] * ny);
-      for (let i = 0; i < b.n; i++) trail = Math.min(trail, b.px[i] * nx + b.py[i] * ny);
-      const correction = Math.min(MAX_RECOVERY_PER_PASS, lead - trail + margin);
+    for (const [key, { a, b, nx, ny, large }] of this.recoveryPairs) {
+      if (large) continue;
+      const correction = Math.min(MAX_RECOVERY_PER_PASS, projectionDepth(a, b, nx, ny) + margin);
       if (correction <= 1e-6) {
         this.recoveryPairs.delete(key);
         continue;
@@ -655,7 +784,8 @@ export class SoftBodyWorld {
   private solveBodyContactVelocities(): void {
     // Stop the bulk closing motion of deeply intersecting pairs while leaving
     // tangential motion and each body's deformation velocity intact.
-    for (const { a, b, nx, ny } of this.recoveryPairs.values()) {
+    for (const { a, b, nx, ny, large, active } of this.recoveryPairs.values()) {
+      if (large && !active) continue;
       let speedA = 0;
       let speedB = 0;
       for (let i = 0; i < a.n; i++) speedA += a.vx[i] * nx + a.vy[i] * ny;
@@ -664,8 +794,12 @@ export class SoftBodyWorld {
       if (closing <= 0) continue;
       let invA = a.inverseMass;
       let invB = b.inverseMass;
-      if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
-      else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
+      // A bulk impulse with the actual masses conserves momentum and cannot
+      // add kinetic energy. Leave the legacy small-pair response as it was.
+      if (!large) {
+        if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
+        else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
+      }
       const invSum = invA + invB;
       const shiftA = closing * invA / invSum;
       const shiftB = closing * invB / invSum;

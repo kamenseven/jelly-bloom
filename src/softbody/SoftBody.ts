@@ -498,6 +498,13 @@ export class SoftBody {
     this.ppy[i] += this.py[i] - y;
   }
 
+  /** Translate the whole membrane without adding momentum or strain. */
+  translateBodyContact(dx: number, dy: number): void {
+    for (let i = 0; i < this.n; i++) this.correctBodyContact(i, dx, dy);
+    this.updateCenter();
+    this.updateBounds();
+  }
+
   reconstructVelocities(dt: number, tuning: SoftBodyTuning): void {
     const invDt = 1 / dt;
     // Contact losses are confined to the corrected nodes so the rest of the
