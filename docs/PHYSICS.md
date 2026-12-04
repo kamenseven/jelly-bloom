@@ -87,6 +87,10 @@ The uniform XPBD area update is applied to all nodes. Its gradient sums to zero
 over a closed loop, so it cannot add net linear momentum. `compliance_area` is
 `2.2e-6`, keeping area error generally below 1%.
 
+Dense contact quality: bodies below 20 use every membrane node (no stride),
+12–19 bodies run 8 constraint iterations, and pairwise mass ratios are capped
+at 32 to stop a tiny ball from chattering under a very heavy one.
+
 The constraint is skipped when the signed area is below 8% of rest area. This
 is a deliberate stability guard: a folded/inside-out contour would otherwise
 flip the gradient discontinuously and inject a huge impulse. Stretch, bending

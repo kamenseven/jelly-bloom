@@ -45,7 +45,7 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   areaCompliance: 2.2e-6,
   airDamping: 0.009,
   wallDamping: 0.16,
-  contactDamping: 0.55,
+  contactDamping: 0.6,
   floorFriction: 0,
   maxNodeSpeed: 30,
   wallMargin: 0.012,

@@ -45,6 +45,7 @@ interface ContactScratch {
 
 const CONTACT_BUDGET = 1600;
 const MAX_RECOVERY_PER_PASS = 0.045;
+const MAX_CONTACT_MASS_RATIO = 32;
 
 function containsPoint(body: SoftBody, x: number, y: number): boolean {
   let inside = false;
@@ -209,10 +210,10 @@ export class SoftBodyWorld {
       // Dense piles need a little less constraint work per substep to keep the
       // mobile frame budget. Single-body lab tests still use the full setting.
       const activeIterations =
-        this.bodies.length >= 16
-          ? Math.min(4, this.tuning.iterations)
-          : this.bodies.length >= 10
-            ? Math.min(6, this.tuning.iterations)
+        this.bodies.length >= 20
+          ? Math.min(6, this.tuning.iterations)
+          : this.bodies.length >= 12
+            ? Math.min(8, this.tuning.iterations)
             : this.tuning.iterations;
       for (let iter = 0; iter < activeIterations; iter++) {
         for (let b = 0; b < this.bodies.length; b++) {
@@ -354,7 +355,7 @@ export class SoftBodyWorld {
     // Dense piles get a lighter collision sample (every second membrane node).
     // The internal XPBD solve still runs on all 32 nodes, and the spline keeps
     // the silhouette smooth; this only reduces redundant contact candidates.
-    const nodeStride = count >= 14 ? 2 : 1;
+    const nodeStride = count >= 20 ? 2 : 1;
     for (let b = 0; b < count; b++) {
       const body = this.bodies[b];
       if (body.merging) continue;
@@ -608,8 +609,10 @@ export class SoftBodyWorld {
         this.recoveryPairs.delete(key);
         continue;
       }
-      const invA = a.inverseMass;
-      const invB = b.inverseMass;
+      let invA = a.inverseMass;
+      let invB = b.inverseMass;
+      if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
+      else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
       const invSum = invA + invB;
       const moveA = correction * invA / invSum;
       const moveB = correction * invB / invSum;
@@ -635,8 +638,10 @@ export class SoftBodyWorld {
       const penetration = Math.min(MAX_RECOVERY_PER_PASS, margin - signed);
       if (penetration <= 0 || dist > Math.max(0.14, margin * 2)) continue;
       const w = 1 - t;
-      const invA = a.inverseMass;
-      const invB = b.inverseMass;
+      let invA = a.inverseMass;
+      let invB = b.inverseMass;
+      if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
+      else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
       const correction = penetration / (invA + invB * (w * w + t * t));
       a.correctBodyContact(ai, nx * correction * invA, ny * correction * invA);
       b.correctBodyContact(bi, -nx * correction * invB * w, -ny * correction * invB * w);
@@ -657,8 +662,10 @@ export class SoftBodyWorld {
       for (let i = 0; i < b.n; i++) speedB += b.vx[i] * nx + b.vy[i] * ny;
       const closing = speedA / a.n - speedB / b.n;
       if (closing <= 0) continue;
-      const invA = a.inverseMass;
-      const invB = b.inverseMass;
+      let invA = a.inverseMass;
+      let invB = b.inverseMass;
+      if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
+      else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
       const invSum = invA + invB;
       const shiftA = closing * invA / invSum;
       const shiftB = closing * invB / invSum;
@@ -687,8 +694,10 @@ export class SoftBodyWorld {
       const normalVelocity = (a.vx[ai] - w * b.vx[bi] - t * b.vx[bj]) * nx
         + (a.vy[ai] - w * b.vy[bi] - t * b.vy[bj]) * ny;
       if (normalVelocity >= 0) continue;
-      const invA = a.inverseMass;
-      const invB = b.inverseMass;
+      let invA = a.inverseMass;
+      let invB = b.inverseMass;
+      if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
+      else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
       const impulse = -normalVelocity / (invA + invB * (w * w + t * t));
       a.vx[ai] += nx * impulse * invA;
       a.vy[ai] += ny * impulse * invA;
