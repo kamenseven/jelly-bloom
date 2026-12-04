@@ -77,7 +77,7 @@ export class Game2D {
       audio: this.audio,
       score: this.score,
       haptics: (pattern) => this.haptics(pattern),
-      onGameOver: (cause) => this.handleGameOver(cause),
+      onGameOver: () => this.handleGameOver(),
     });
     this.screens = new ScreenManager({
       onStart: () => this.startRun(),
@@ -170,7 +170,7 @@ export class Game2D {
     this.resetClock();
   }
 
-  private handleGameOver(cause: 'bumpers' | 'overflow' = 'bumpers'): void {
+  private handleGameOver(): void {
     if (this.state.phase !== 'playing') return;
     this.state.transition('gameover');
     this.controller.stop();
@@ -194,7 +194,6 @@ export class Game2D {
         bestLevel: this.score.bestLevel,
         merges: this.controller.merges,
         isNewRecord,
-        cause,
       });
       if (isNewRecord) this.audio.newRecord();
       this.gameOverTimer = 0;

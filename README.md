@@ -91,10 +91,7 @@ browser capabilities the game needs.
 - **Candy palette:** every tier has a distinct high-saturation colour; 128 is
   violet, 1024 royal blue and 2048 electric lime (no duplicate with 128).
 - **2D area ×1.4 per tier** (radius ×√1.4 ≈ 1.1832); there is no extra 0.85
-  global scale. Actual radius is capped at 1.5 so two top-tier balls can still
-  fit side by side.
-- **Capacity loss:** if field-ball area occupies ≥56% of the jar for one second,
-  the round ends with a separate “水球挤爆啦” result.
+  global scale any more.
 - Numbers have no shadow, use one fixed 0.25-world-unit size, and follow a
   smoothed contour centre instead of jumping between sampled points.
 - **Active side bumpers:** gray semicircles at mid-wall are pressure sensors.

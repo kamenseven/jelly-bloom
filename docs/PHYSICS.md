@@ -203,9 +203,7 @@ model; normal contact remains contour based.
   max(4, current largest tier / 4), capped at 128.
 - The level curve is open-ended: lazily generated tiers continue past 2048;
   radius follows 0.30 × √1.4^index (2D area exactly ×1.4 per tier) with no
-  additional global scale, but the actual gameplay radius is capped at 1.5 so
-  two giants can fit inside the 6.3-wide jar. If field balls occupy 56% of the
-  container area for 1 second, the overflow game-over rule fires.
+  additional global scale.
 - Tap/select one supply balloon, drag toward the target and release. The launch
   velocity is mapped from drag direction and distance; the dotted preview is a
   real gravity parabola.
