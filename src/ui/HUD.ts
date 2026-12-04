@@ -40,6 +40,7 @@ export class HUD {
   private scoreEl = byId('score');
   private bestEl = byId('best');
   private bestLevelEl = byId('bestLevel');
+  private traditionalEl = byId('traditionalScore');
   private bestJellyDot = byId('bestJellyDot');
   private currentChip = byId('currentJelly');
   private currentValue = byId('currentValue');
@@ -178,6 +179,12 @@ export class HUD {
     this.scoreTarget = 0;
     this.scoreDisplayed = 0;
     this.renderScore(true);
+    this.setTraditional(0);
+  }
+  setTraditional(value: number): void {
+    const text = this.format(value);
+    this.traditionalEl.textContent = text;
+    this.traditionalEl.classList.toggle('is-wide', text.length > 5);
   }
 
   setBestBaseline(best: number): void {

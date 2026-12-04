@@ -36,8 +36,8 @@ try {
     }
     return { caps, samples, maxLevel: Math.max(...LEVELS.map((level) => level.value)) };
   });
-  assert.deepEqual(result.caps, { 2: 4, 4: 4, 8: 4, 16: 4, 32: 8, 64: 16, 128: 32, 256: 64, 512: 128, 1024: 256, 2048: 256 });
-  assert.ok(Object.keys(result.samples).every((value) => Number(value) >= 2 && Number(value) <= 256));
+  assert.deepEqual(result.caps, { 2: 4, 4: 4, 8: 4, 16: 4, 32: 8, 64: 16, 128: 32, 256: 64, 512: 128, 1024: 128, 2048: 128 });
+  assert.ok(Object.keys(result.samples).every((value) => Number(value) >= 2 && Number(value) <= 128));
   assert.ok(result.samples[2] > result.samples[4] && result.samples[4] > result.samples[8]);
   console.log('Spawn cap tiers and distribution passed:', result.samples);
 } finally {

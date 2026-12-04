@@ -13,7 +13,7 @@ export interface WaterDrawOptions {
 }
 
 const TAU = Math.PI * 2;
-const NUMBER_SIZE = 0.22;
+const NUMBER_SIZE = 0.25;
 const labelPositions = new WeakMap<SoftBody, { x: number; y: number }>();
 
 /** Smooth closed Catmull-Rom silhouette through all membrane nodes. */

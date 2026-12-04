@@ -386,7 +386,7 @@ svg {
 
 .scorebar {
   display: grid;
-  grid-template-columns: 1.18fr 0.88fr 0.94fr;
+  grid-template-columns: 1.06fr 0.76fr 0.9fr 0.78fr;
   gap: 7px;
   margin-top: 11px;
 }
@@ -434,6 +434,11 @@ svg {
     linear-gradient(155deg, rgba(255, 255, 255, 0.76), rgba(247, 241, 255, 0.36));
 }
 
+.score-sum {
+  background:
+    radial-gradient(130% 130% at 100% 100%, rgba(255, 186, 120, 0.22), transparent 68%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.78), rgba(255, 248, 237, 0.38));
+}
 .score-max {
   background:
     radial-gradient(130% 130% at 100% 100%, rgba(131, 225, 238, 0.22), transparent 68%),

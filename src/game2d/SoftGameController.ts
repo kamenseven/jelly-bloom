@@ -49,6 +49,7 @@ export class SoftGameController {
   private swapCharges = 3;
   private chain = 0;
   private lastMergeAt = -10;
+  private lastTraditional = -1;
   private over = false;
   private active = false;
   private refillAt = [0, 0, 0, 0];
@@ -84,6 +85,7 @@ export class SoftGameController {
     this.merges = 0;
     this.chain = 0;
     this.lastMergeAt = -10;
+    this.lastTraditional = -1;
     this.dropCooldown = 0;
     this.shakeCharges = 3;
     this.swapCharges = 3;
@@ -108,6 +110,7 @@ export class SoftGameController {
     this.currentLevel = this.supply[0]?.level ?? getLevel(2);
     this.nextLevel = this.currentLevel;
     this.syncHud();
+    this.deps.hud.setTraditional(0);
     this.deps.hud.setDanger(0, 0);
     this.deps.hud.setInteractionEnabled(true);
     this.deps.hud.setCaption('选一颗水球，拖动瞄准，松手发射');
@@ -145,6 +148,7 @@ export class SoftGameController {
 
     this.resolveMerges();
     this.updateBumpers(dt);
+    this.syncTraditional();
     this.deps.score.update(dt);
   }
 
@@ -236,7 +240,7 @@ export class SoftGameController {
     const dy = this.aimY - body.centerY;
     const distance = Math.hypot(dx, dy);
     if (distance < 0.06) return { vx: 0, vy: 0 };
-    const speed = clamp(distance * 3.2, 4.2, 10.5);
+    const speed = clamp(distance * 3.0, 4.0, 8.5);
     return { vx: dx * speed / distance, vy: dy * speed / distance };
   }
 
@@ -476,14 +480,21 @@ export class SoftGameController {
     this.deps.hud.setMaxLevel(getLevel(this.deps.score.highestLevel));
   }
 
+  private syncTraditional(): void {
+    let total = 0;
+    for (const body of this.world.bodies) total += body.level.value;
+    if (total === this.lastTraditional) return;
+    this.lastTraditional = total;
+    this.deps.hud.setTraditional(total);
+  }
   private spawnCap(): number {
     let maxLevel = 2;
     for (const body of this.world.bodies) maxLevel = Math.max(maxLevel, body.level.value);
     for (const body of this.supply) if (body) maxLevel = Math.max(maxLevel, body.level.value);
     let cap = 4;
     const allowed = Math.floor(maxLevel / 4);
-    while (cap * 2 <= allowed && cap < 256) cap *= 2;
-    return Math.min(256, Math.max(4, cap));
+    while (cap * 2 <= allowed && cap < 128) cap *= 2;
+    return Math.min(128, Math.max(4, cap));
   }
 
   private pickSpawn(excludeValue?: number): JellyLevel {

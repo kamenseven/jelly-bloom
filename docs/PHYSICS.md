@@ -196,7 +196,7 @@ model; normal contact remains contour based.
 - Four floating supply balloons enter from alternating side walls with a low
   initial velocity and participate in contacts/merges from birth. Only height
   is constrained; horizontal motion remains free. Refills use a dynamic cap at
-  max(4, current largest tier / 4), capped at 256.
+  max(4, current largest tier / 4), capped at 128.
 - The level curve is open-ended: lazily generated tiers continue past 2048;
   radius follows 0.30 × √1.4^index (2D area exactly ×1.4 per tier) with no
   additional global scale.

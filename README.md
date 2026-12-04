@@ -86,13 +86,13 @@ browser capabilities the game needs.
 - **Chain feedback** is shown in a compact HUD pill above the field, not over
   the water.
 - **Direct slingshot aim** with a live dotted parabolic trajectory, speed based
-  on drag distance (maximum launch speed 10.5). Collisions use tier-weighted
+  on drag distance (maximum launch speed 8.5). Collisions use tier-weighted
   mass, so a large water ball shrugs off a small projectile.
 - **Candy palette:** every tier has a distinct high-saturation colour; 128 is
   violet, 1024 royal blue and 2048 electric lime (no duplicate with 128).
 - **2D area ×1.4 per tier** (radius ×√1.4 ≈ 1.1832); there is no extra 0.85
   global scale any more.
-- Numbers have no shadow, use one fixed 0.22-world-unit size, and follow a
+- Numbers have no shadow, use one fixed 0.25-world-unit size, and follow a
   smoothed contour centre instead of jumping between sampled points.
 - **Active side bumpers:** gray semicircles at mid-wall are pressure sensors.
   Fast bodies push them in without changing their trajectory; both fully
@@ -102,6 +102,9 @@ browser capabilities the game needs.
   and **no ball outline**. Numbers use one fixed size and are clipped inside
   the live contour, so they never float outside a deformed ball.
 - Smaller arena balloons and a clean top supply row layout.
+- A **traditional SUM** card shows the arithmetic sum of every waiting and
+  field ball (merging does not change it; refills do).
+- New refill tiers are capped at 128; merges themselves remain uncapped.
 - Equal-tier merging with anti-double-merge locks, midpoint spawn, visual pop,
   chain multipliers, floating score and highest-water record.
 - All original flow preserved: start, pause, settings, game over, restart,

@@ -68,8 +68,8 @@ export class SoftBodyWorld {
   bodies: SoftBody[] = [];
   touchingPairs = new Set<number>();
   readonly bumpers: { left: BumperState; right: BumperState } = {
-    left: { side: 'left', y: 3.05, radius: 0.58, progress: 0, enabled: false },
-    right: { side: 'right', y: 3.05, radius: 0.58, progress: 0, enabled: false },
+    left: { side: 'left', y: 2.7, radius: 0.58, progress: 0, enabled: false },
+    right: { side: 'right', y: 2.7, radius: 0.58, progress: 0, enabled: false },
   };
   private bumperContactSides = new Set<'left' | 'right'>();
   private bumperContactSpeeds: { left: number; right: number } = { left: 0, right: 0 };

@@ -88,7 +88,7 @@ export const WATER_GAME = {
     refillSeconds: 0.55,
   },
   bumpers: {
-    y: 3.05,
+    y: 2.7,
     radius: 0.58,
     impactSpeed: 1.2,
     retractPerImpact: 0.045,
