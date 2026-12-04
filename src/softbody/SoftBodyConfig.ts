@@ -96,6 +96,10 @@ export const WATER_GAME = {
   },
   gameplay: {
     maxBodies: 28,
+    // Two 1.5-radius giants still fit side by side in the 6.3-wide jar.
+    maxBallRadius: 1.5,
+    overflowFill: 0.56,
+    overflowHoldSeconds: 1.0,
     dropCooldown: 0.24,
     dangerGrace: 1.2,
     dangerBuild: 2.1,

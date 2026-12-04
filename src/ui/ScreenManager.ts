@@ -26,6 +26,7 @@ export interface GameOverStats {
   bestLevel: number;
   merges: number;
   isNewRecord: boolean;
+  cause: 'bumpers' | 'overflow';
 }
 
 /**
@@ -55,6 +56,8 @@ export class ScreenManager {
   private finalMerges = byId('finalMerges');
   private newRecordBadge = byId('newRecordBadge');
   private gameoverSub = byId('gameoverSub');
+  private gameoverTitle = byId('gameoverTitle');
+  private gameoverKicker = byId('gameoverKicker');
   private settings: PlayerSettings = { sound: true, haptics: true };
   private ready = false;
   private startBusy = false;
@@ -163,9 +166,14 @@ export class ScreenManager {
     this.finalBestLevel.textContent = numberFormatter.format(stats.bestLevel);
     this.finalMerges.textContent = numberFormatter.format(stats.merges);
     this.newRecordBadge.hidden = !stats.isNewRecord;
+    const overflow = stats.cause === 'overflow';
+    this.gameoverTitle.textContent = overflow ? '水球挤爆啦' : '侧壁失守啦';
+    this.gameoverKicker.textContent = overflow ? 'THE JAR IS PACKED' : 'BOTH SIDES GAVE WAY';
     this.gameoverSub.textContent = stats.isNewRecord
       ? '漂亮！这是你新的最高分，水球们为你骄傲。'
-      : '两侧半圆都被挤进壁里了，这次守得有点辛苦。';
+      : overflow
+        ? '水球把整个场地都占满了，这次真的装不下啦。'
+        : '两侧半圆都被挤进壁里了，这次守得有点辛苦。';
     this.open(this.gameoverScreen);
   }
 

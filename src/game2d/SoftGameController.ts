@@ -19,7 +19,7 @@ export interface SoftControllerDeps {
   audio: AudioManager;
   score: ScoreManager;
   haptics: (pattern: number | number[]) => void;
-  onGameOver: () => void;
+  onGameOver: (cause: 'bumpers' | 'overflow') => void;
 }
 
 const SUPPLY_Y = 1.24;
@@ -55,6 +55,7 @@ export class SoftGameController {
   private refillAt = [0, 0, 0, 0];
   private bumperWarned = false;
   private bumperHold = 0;
+  private overflowHold = 0;
   private entrySide: 'left' | 'right' = 'left';
   private nextEntryAt = 0;
 
@@ -98,6 +99,7 @@ export class SoftGameController {
     this.danger = 0;
     this.bumperWarned = false;
     this.bumperHold = 0;
+    this.overflowHold = 0;
     this.over = false;
     this.active = true;
     this.bodySequence = 0;
@@ -148,15 +150,19 @@ export class SoftGameController {
 
     this.resolveMerges();
     this.updateBumpers(dt);
+    this.updateOverflow(dt);
     this.syncTraditional();
     this.deps.score.update(dt);
   }
 
+  private gameRadius(level: JellyLevel): number {
+    return Math.min(level.radius, WATER_GAME.gameplay.maxBallRadius);
+  }
   private makeBall(level: JellyLevel, x: number, y: number, vx: number, vy: number): SoftBody {
     return new SoftBody({
       id: ++this.bodySequence,
       level, x, y, vx, vy,
-      radius: level.radius,
+      radius: this.gameRadius(level),
       nodeCount: this.tuning.nodes,
     }, this.tuning);
   }
@@ -179,7 +185,7 @@ export class SoftGameController {
       }
     }
     const level = this.pickSpawn(neighborLevel);
-    const radius = level.radius;
+    const radius = this.gameRadius(level);
     const body = this.makeBall(level, wall + direction * (radius + 0.02),
       SUPPLY_Y, direction * 1.35, 0);
     this.supply[slot] = body;
@@ -404,7 +410,7 @@ export class SoftGameController {
           level: newLevel,
           x: midX,
           y: midY - 0.03,
-          radius: newLevel.radius,
+          radius: this.gameRadius(newLevel),
           nodeCount: this.tuning.nodes,
           vx: (a.centerVX + b.centerVX) * 0.22,
           vy: floating ? 0 : -0.35,
@@ -460,17 +466,36 @@ export class SoftGameController {
     } else if (pressure < 0.25) {
       this.bumperWarned = false;
     }
-    if (this.bumperHold >= BUMPER_HOLD_SECONDS - 1e-8) this.triggerGameOver();
+    if (this.bumperHold >= BUMPER_HOLD_SECONDS - 1e-8) this.triggerGameOver('bumpers');
 
   }
 
-  private triggerGameOver(): void {
+  private updateOverflow(dt: number): void {
+    const fieldArea = (WATER_GAME.container.innerWidth) * (WATER_GAME.container.floorY - WATER_GAME.container.topY);
+    let occupied = 0;
+    for (const body of this.world.bodies) {
+      if (this.supply.includes(body)) continue;
+      occupied += body.area;
+    }
+    const fill = fieldArea > 1e-6 ? occupied / fieldArea : 0;
+    this.overflowHold = fill >= WATER_GAME.gameplay.overflowFill
+      ? this.overflowHold + dt
+      : 0;
+    if (fill >= WATER_GAME.gameplay.overflowFill) {
+      const left = WATER_GAME.gameplay.overflowHoldSeconds - this.overflowHold;
+      this.deps.hud.setCaption(`场地快满了 · ${Math.max(0, left).toFixed(1)} 秒`);
+    }
+    if (this.overflowHold >= WATER_GAME.gameplay.overflowHoldSeconds) {
+      this.triggerGameOver('overflow');
+    }
+  }
+  private triggerGameOver(cause: 'bumpers' | 'overflow'): void {
     if (this.over) return;
     this.over = true;
     this.active = false;
     this.deps.score.persist();
     this.deps.hud.setInteractionEnabled(false);
-    this.deps.onGameOver();
+    this.deps.onGameOver(cause);
   }
 
   private syncHud(): void {
