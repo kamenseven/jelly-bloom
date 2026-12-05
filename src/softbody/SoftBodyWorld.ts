@@ -47,6 +47,18 @@ const CONTACT_BUDGET = 1600;
 const MAX_RECOVERY_PER_PASS = 0.045;
 const MAX_CONTACT_MASS_RATIO = 32;
 const LARGE_RECOVERY_RADIUS = 1.2;
+const SMALL_CONTACT_RADIUS = 0.5;
+const SQUEEZE_RADIUS_RATIO = 2.5;
+const SQUEEZE_CONTACT_SKIN = 0.028;
+const SQUEEZE_TRANSFER_SPEED = 2.4;
+
+function isSqueezePair(small: SoftBody, large: SoftBody): boolean {
+  return small.radius <= SMALL_CONTACT_RADIUS && large.radius >= small.radius * SQUEEZE_RADIUS_RATIO;
+}
+
+function squeezeSkin(a: SoftBody, b: SoftBody): number {
+  return isSqueezePair(a, b) || isSqueezePair(b, a) ? SQUEEZE_CONTACT_SKIN : 0;
+}
 const DIAGONAL = Math.SQRT1_2;
 const RECOVERY_AXES: ReadonlyArray<readonly [number, number]> = [
   [0, 1], [0, -1], [1, 0], [-1, 0],
@@ -129,6 +141,13 @@ export class SoftBodyWorld {
   private edgeBody: number[] = [];
   private edgeIndex: number[] = [];
   private contactCount = 0;
+  private readonly squeezedBodies = new Set<SoftBody>();
+  private readonly blockedGapNormals = new Map<SoftBody, { x: number; y: number }>();
+
+  private markSqueeze(a: SoftBody, b: SoftBody): void {
+    if (isSqueezePair(a, b)) this.squeezedBodies.add(a);
+    if (isSqueezePair(b, a)) this.squeezedBodies.add(b);
+  }
   private nearestEdge: number[] = [];
   private nearestDistance: number[] = [];
   private recoveryPairs = new Map<number, RecoveryPair>();
@@ -210,6 +229,8 @@ export class SoftBodyWorld {
     for (let sub = 0; sub < substeps; sub++) {
       this.bumperContactSides.clear();
       this.bumperContactSpeeds = { left: 0, right: 0 };
+      this.squeezedBodies.clear();
+      this.blockedGapNormals.clear();
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
         body.touched = false;
@@ -268,6 +289,7 @@ export class SoftBodyWorld {
         }
       }
       this.solveWalls();
+      this.solveNarrowGaps();
       this.updateBumperProgress(subDt);
       solveMs += performance.now() - solveStart;
       // Measure residual (post-solve) penetration rather than the transient
@@ -276,6 +298,9 @@ export class SoftBodyWorld {
       bodyContacts = Math.max(bodyContacts, this.touchingPairs.size);
       for (const body of this.bodies) body.reconstructVelocities(subDt, this.tuning);
       this.solveBodyContactVelocities();
+      for (const body of this.squeezedBodies) {
+        body.limitSqueezeVelocity(SQUEEZE_TRANSFER_SPEED, this.blockedGapNormals.get(body));
+      }
 
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
@@ -309,6 +334,78 @@ export class SoftBodyWorld {
     this.stats.areaErrorMax = max;
     this.stats.sleeping = sleeping;
     this.stepPenetration = 0;
+  }
+
+  /** Keep the small ball on its approach side of a narrow two-ball throat. */
+  private solveNarrowGaps(): void {
+    const largeBalls = this.bodies.filter((body) => !body.merging && body.radius >= SMALL_CONTACT_RADIUS * 1.5);
+    if (largeBalls.length < 2) return;
+    for (const large of largeBalls) {
+      large.updateCenter();
+      large.updateBounds();
+    }
+    for (const ball of this.bodies) {
+      if (ball.merging || ball.radius > SMALL_CONTACT_RADIUS) continue;
+      ball.updateCenter();
+      ball.updateBounds();
+      const reach = ball.radius * 1.8;
+      const nearby = largeBalls.filter((large) => isSqueezePair(ball, large) &&
+        ball.centerX >= large.left - reach && ball.centerX <= large.right + reach &&
+        ball.centerY >= large.top - reach && ball.centerY <= large.bottom + reach);
+      gap: for (let i = 0; i < nearby.length; i++) {
+        const a = nearby[i];
+        for (let j = i + 1; j < nearby.length; j++) {
+          const b = nearby[j];
+          const distance = Math.hypot(b.centerX - a.centerX, b.centerY - a.centerY);
+          if (distance < 1e-6) continue;
+          const ux = (b.centerX - a.centerX) / distance;
+          const uy = (b.centerY - a.centerY) / distance;
+          const vx = -uy;
+          const vy = ux;
+          const along = (ball.centerX - a.centerX) * ux + (ball.centerY - a.centerY) * uy;
+          if (along <= 0 || along >= distance) continue;
+          const depth = (ball.centerX - a.centerX) * vx + (ball.centerY - a.centerY) * vy;
+          if (Math.abs(depth) > reach) continue;
+          const first = this.gapEdge(a, ux, uy);
+          const second = distance - this.gapEdge(b, -ux, -uy);
+          const width = second - first;
+          if (!Number.isFinite(width) || width >= ball.radius * 1.6 || width < -ball.radius * 0.5 ||
+              along < first - ball.radius * 0.2 || along > second + ball.radius * 0.2) continue;
+          const previousDepth = (ball.prevCenterX - a.prevCenterX) * vx + (ball.prevCenterY - a.prevCenterY) * vy;
+          const side = Math.sign(previousDepth) || Math.sign(depth) || 1;
+          const clearance = ball.radius * 0.6;
+          const correction = clearance - depth * side;
+          if (correction <= 0) continue;
+          const nx = vx * side;
+          const ny = vy * side;
+          const travel = this.wallTravel(ball, nx, ny);
+          if (travel <= 0) continue;
+          ball.translateBodyContact(nx * Math.min(correction, travel), ny * Math.min(correction, travel));
+          this.blockedGapNormals.set(ball, { x: nx, y: ny });
+          this.squeezedBodies.add(ball);
+          break gap;
+        }
+      }
+    }
+  }
+
+  // Intersect the centre-to-centre ray with the live membrane.
+  private gapEdge(body: SoftBody, ux: number, uy: number): number {
+    let nearest = Infinity;
+    for (let i = 0; i < body.n; i++) {
+      const j = (i + 1) % body.n;
+      const ax = body.px[i] - body.centerX;
+      const ay = body.py[i] - body.centerY;
+      const bx = body.px[j] - body.centerX;
+      const by = body.py[j] - body.centerY;
+      const a = ux * ay - uy * ax;
+      const b = ux * by - uy * bx;
+      if ((a > 0) === (b > 0)) continue;
+      const t = a / (a - b);
+      const depth = (ax + (bx - ax) * t) * ux + (ay + (by - ay) * t) * uy;
+      if (depth >= 0) nearest = Math.min(nearest, depth);
+    }
+    return nearest;
   }
 
   private findRecoveryPairs(): void {
@@ -425,7 +522,7 @@ export class SoftBodyWorld {
       }
       // A recovery takes several fixed steps but does not depend on solver
       // iteration count. Transfer unused travel from a wall-pinned body.
-      const cap = Math.max(0.12, Math.min(a.radius, b.radius) * 0.22);
+      const cap = squeezeSkin(a, b) > 0 ? 0.035 : Math.max(0.12, Math.min(a.radius, b.radius) * 0.22);
       const travelA = this.wallTravel(a, -nx, -ny);
       const travelB = this.wallTravel(b, nx, ny);
       const correction = Math.min(cap, depth + margin, travelA + travelB);
@@ -445,6 +542,7 @@ export class SoftBodyWorld {
         a.translateBodyContact(-nx * moveA, -ny * moveA);
         b.translateBodyContact(nx * moveB, ny * moveB);
       }
+      this.markSqueeze(a, b);
       a.touched = true;
       b.touched = true;
       this.touchingPairs.add(key);
@@ -468,23 +566,22 @@ export class SoftBodyWorld {
           body.px[j],
           body.py[j],
           b * 64 + e,
-          this.tuning.contactMargin + 0.07,
+          this.tuning.contactMargin + SQUEEZE_CONTACT_SKIN + 0.07,
         );
       }
     }
 
     const contactMargin = this.tuning.contactMargin;
     const detectionMargin = contactMargin + 0.035;
-    const captureDepth = Math.max(0.11, detectionMargin);
+    const captureDepth = Math.max(0.11, detectionMargin + SQUEEZE_CONTACT_SKIN);
     let queryPairs = 0;
     let maxCellEdges = 0;
     // Dense piles get a lighter collision sample (every second membrane node).
-    // The internal XPBD solve still runs on all 32 nodes, and the spline keeps
-    // the silhouette smooth; this only reduces redundant contact candidates.
-    const nodeStride = count >= 20 ? 2 : 1;
+    // Keep every node on the small bodies most likely to slip through gaps.
     for (let b = 0; b < count; b++) {
       const body = this.bodies[b];
       if (body.merging) continue;
+      const nodeStride = count >= 20 && body.radius > SMALL_CONTACT_RADIUS ? 2 : 1;
       for (let i = 0; i < body.n; i += nodeStride) {
         const list = this.edgeHash.query(body.px[i], body.py[i]);
         if (!list || list.length === 0) continue;
@@ -522,7 +619,7 @@ export class SoftBodyWorld {
           if (recovery && (!recovery.large || recovery.active)) continue;
           const edge = this.nearestEdge[eb];
           const signed = this.readBodyContact(body, i, other, edge);
-          if (signed > detectionMargin) continue;
+          if (signed > detectionMargin + squeezeSkin(body, other)) continue;
           if (this.contactCount < CONTACT_BUDGET) {
             this.nodeBody[this.contactCount] = b;
             this.nodeIndex[this.contactCount] = i;
@@ -747,6 +844,7 @@ export class SoftBodyWorld {
       const moveB = correction * invB / invSum;
       for (let i = 0; i < a.n; i++) a.correctBodyContact(i, -nx * moveA, -ny * moveA);
       for (let i = 0; i < b.n; i++) b.correctBodyContact(i, nx * moveB, ny * moveB);
+      this.markSqueeze(a, b);
       a.touched = true;
       b.touched = true;
       this.touchingPairs.add(key);
@@ -764,7 +862,7 @@ export class SoftBodyWorld {
       const bj = (bi + 1) % b.n;
       const signed = this.readBodyContact(a, ai, b, bi);
       const { nx, ny, t, dist } = this.contactScratch;
-      const penetration = Math.min(MAX_RECOVERY_PER_PASS, margin - signed);
+      const penetration = Math.min(MAX_RECOVERY_PER_PASS, margin + squeezeSkin(a, b) - signed);
       if (penetration <= 0 || dist > Math.max(0.14, margin * 2)) continue;
       const w = 1 - t;
       let invA = a.inverseMass;
@@ -823,7 +921,8 @@ export class SoftBodyWorld {
       const bj = (bi + 1) % b.n;
       const signed = this.readBodyContact(a, ai, b, bi);
       const { nx, ny, t, dist } = this.contactScratch;
-      if (signed > margin || dist > Math.max(0.14, margin * 2)) continue;
+      if (signed > margin + squeezeSkin(a, b) || dist > Math.max(0.14, margin * 2)) continue;
+      this.markSqueeze(a, b);
       const w = 1 - t;
       const normalVelocity = (a.vx[ai] - w * b.vx[bi] - t * b.vx[bj]) * nx
         + (a.vy[ai] - w * b.vy[bi] - t * b.vy[bj]) * ny;

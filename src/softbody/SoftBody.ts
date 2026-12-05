@@ -533,6 +533,35 @@ export class SoftBody {
     }
   }
 
+  /** Dissipate excess centre-of-mass speed transferred by a much larger ball. */
+  limitSqueezeVelocity(transferSpeed: number, gapNormal?: { x: number; y: number }): void {
+    let vx = 0;
+    let vy = 0;
+    for (let i = 0; i < this.n; i++) {
+      vx += this.vx[i];
+      vy += this.vy[i];
+    }
+    vx /= this.n;
+    vy /= this.n;
+    let targetX = vx;
+    let targetY = vy;
+    if (gapNormal) {
+      const inward = Math.min(0, vx * gapNormal.x + vy * gapNormal.y);
+      targetX -= inward * gapNormal.x;
+      targetY -= inward * gapNormal.y;
+    }
+    const speed = Math.hypot(targetX, targetY);
+    const limit = Math.max(transferSpeed, Math.hypot(this.predictedVX, this.predictedVY));
+    if (speed > limit) {
+      targetX *= limit / speed;
+      targetY *= limit / speed;
+    }
+    for (let i = 0; i < this.n; i++) {
+      this.vx[i] += targetX - vx;
+      this.vy[i] += targetY - vy;
+    }
+  }
+
   endStep(dt: number, tuning: SoftBodyTuning): void {
     let sumVX = 0;
     let sumVY = 0;
