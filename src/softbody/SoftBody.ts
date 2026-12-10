@@ -591,9 +591,10 @@ export class SoftBody {
     }
   }
 
-  /** Remove only bulk drift on the floating rail, not membrane motion. */
-  cancelVerticalDrift(): void {
+  /** Cancel bulk drift into a waiting boundary while retaining membrane motion. */
+  cancelOutwardVerticalDrift(direction: -1 | 1): void {
     const mean = this.vy.reduce((sum, v) => sum + v, 0) / this.n;
+    if (mean * direction <= 0) return;
     for (let i = 0; i < this.n; i++) this.vy[i] -= mean;
   }
 

@@ -30,7 +30,7 @@ try {
   await page.waitForFunction(() => window.__JELLY_DEBUG__.controller.getAimState().vy < 0);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [points.end] });
   await page.waitForFunction(() => window.__JELLY_DEBUG__.controller.getAimState().vy > 0);
-  assert.ok((await read()).every(slot => Math.abs(slot.y - 1.24) < 0.002));
+  assert.ok((await read()).every(slot => slot.y >= 0.94 - 1e-5 && slot.y <= 1.54 + 1e-5));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   assert.equal(await page.evaluate(id => window.__JELLY_DEBUG__.world.bodies.some(b => b.id === id), points.slot.id), true);
   assert.equal((await read())[points.slot.index].id, undefined);

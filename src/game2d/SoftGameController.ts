@@ -23,6 +23,10 @@ export interface SoftControllerDeps {
 }
 
 const SUPPLY_Y = 1.24;
+const SUPPLY_Y_RANGE = {
+  min: SUPPLY_Y - getLevel(2).radius,
+  max: SUPPLY_Y + getLevel(2).radius,
+};
 const SUPPLY_ENTRY_SPEED = 0.8;
 const SUPPLY_CENTER_SPEED = 0.2;
 const SUPPLY_CENTER_ACCEL_LIMIT = 2.4;
@@ -85,9 +89,11 @@ export class SoftGameController {
       this.tuning,
     );
     this.world.constrainBody = (body) => this.alignSupply(body);
-    this.world.hasVerticalConstraint = (body) => this.supply.includes(body);
+    this.world.verticalCenterRange = (body) => this.supply.includes(body) ? SUPPLY_Y_RANGE : undefined;
     this.world.constrainVelocity = (body) => {
-      if (this.supply.includes(body)) body.cancelVerticalDrift();
+      if (!this.supply.includes(body)) return;
+      if (body.centerY <= SUPPLY_Y_RANGE.min + 1e-6) body.cancelOutwardVerticalDrift(-1);
+      else if (body.centerY >= SUPPLY_Y_RANGE.max - 1e-6) body.cancelOutwardVerticalDrift(1);
     };
     const floatingAcceleration = { x: 0, y: 0 };
     this.world.bodyAcceleration = (body, dt, entering) => {
@@ -337,9 +343,11 @@ export class SoftGameController {
     // Supply choices have no fixed horizontal slot: they keep their side-entry
     // velocity and any collision push. Only their height is constrained so the
     // waiting row stays readable while the balls remain fully physical in x.
-    const shiftY = SUPPLY_Y - body.centerY;
+    const clampedY = clamp(body.centerY, SUPPLY_Y_RANGE.min, SUPPLY_Y_RANGE.max);
+    const shiftY = clampedY - body.centerY;
+    if (!shiftY) return;
     for (let i = 0; i < body.n; i++) body.correctBodyContact(i, 0, shiftY);
-    body.centerY = SUPPLY_Y;
+    body.centerY = clampedY;
   }
   pickSupply(worldX: number, worldY: number): boolean {
     if (!this.active || this.over) return false;

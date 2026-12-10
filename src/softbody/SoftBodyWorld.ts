@@ -154,7 +154,7 @@ export class SoftBodyWorld {
   /** Optional position constraint for game-controlled bodies, applied before walls. */
   constrainBody?: (body: SoftBody) => void;
   constrainVelocity?: (body: SoftBody) => void;
-  hasVerticalConstraint?: (body: SoftBody) => boolean;
+  verticalCenterRange?: (body: SoftBody) => { min: number; max: number } | undefined;
   private stepPenetration = 0;
   private areaErrors: number[] = [];
   private pairBase = 100000;
@@ -457,7 +457,7 @@ export class SoftBodyWorld {
         if (first.right + contactMargin < second.left || second.right + contactMargin < first.left ||
             first.bottom + contactMargin < second.top || second.bottom + contactMargin < first.top) continue;
         const key = this.pairKey(first, second);
-        const lockedVertical = this.hasVerticalConstraint?.(first) || this.hasVerticalConstraint?.(second);
+        const lockedVertical = this.verticalCenterRange?.(first) || this.verticalCenterRange?.(second);
         const existing = this.recoveryPairs.get(key);
         if (existing && (!lockedVertical || Math.abs(existing.ny) < 1e-8 || existing.large)) {
           seen.add(key);
@@ -517,11 +517,15 @@ export class SoftBodyWorld {
 
   /** Maximum rigid travel before worsening penetration against a container plane. */
   private wallTravel(body: SoftBody, dx: number, dy: number): number {
-    if (Math.abs(dy) > 1e-8 && this.hasVerticalConstraint?.(body)) return 0;
     const { left, right, floor, ceiling, chamfer = 0 } = this.bounds;
     const margin = this.tuning.wallMargin;
     const entry = this.sideEntries.get(body);
     let travel = Infinity;
+    const range = this.verticalCenterRange?.(body);
+    if (range && Math.abs(dy) > 1e-8) {
+      body.updateCenter();
+      travel = dy > 0 ? (range.max - body.centerY) / dy : (range.min - body.centerY) / dy;
+    }
     if (dx > 1e-8 && entry !== 'right') travel = Math.min(travel, (right - margin - body.right) / dx);
     if (dx < -1e-8 && entry !== 'left') travel = Math.min(travel, (body.left - left - margin) / -dx);
     if (dy > 1e-8) travel = Math.min(travel, (floor - margin - body.bottom) / dy);
