@@ -169,9 +169,16 @@ export class SoftGameRenderer {
     this.drawBumpers(ctx, world);
 
     const bodies = world.bodies;
+    ctx.save();
+    // Side entries begin outside the arena and are revealed at the wall.
+    const { left, right, floor, ceiling = 0 } = world.bounds;
+    ctx.beginPath();
+    ctx.rect(left, ceiling, right - left, floor - ceiling);
+    ctx.clip();
     for (let i = 0; i < bodies.length; i++) {
       drawWaterBalloon(ctx, bodies[i], time);
     }
+    ctx.restore();
     this.drawEffects(ctx);
     this.drawFrontGlass(ctx, time, danger);
     this.drawArenaBoundary(ctx, world);

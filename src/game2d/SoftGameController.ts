@@ -27,7 +27,8 @@ const SUPPLY_Y_RANGE = {
   min: SUPPLY_Y - getLevel(2).radius,
   max: SUPPLY_Y + getLevel(2).radius,
 };
-const SUPPLY_ENTRY_SPEED = 0.8;
+const SUPPLY_ENTRY_SPEED = 1.6;
+const SUPPLY_ENTRY_INTERVAL = 0.5;
 const SUPPLY_CENTER_SPEED = 0.2;
 const SUPPLY_CENTER_ACCEL_LIMIT = 2.4;
 const SUPPLY_ENTRY_CLEARANCE = 0.025;
@@ -145,7 +146,7 @@ export class SoftGameController {
     this.nextEntryAt = 0;
     this.nextSideEntryAt.left = this.nextSideEntryAt.right = 0;
     for (let i = 0; i < this.supply.length; i++) {
-      this.refillAt[i] = i * 0.18;
+      this.refillAt[i] = i * SUPPLY_ENTRY_INTERVAL;
     }
     this.refillSupply();
     this.currentLevel = this.supply[0]?.level ?? getLevel(2);
@@ -334,7 +335,7 @@ export class SoftGameController {
     this.world.addSideEntry(body, side);
     this.nextSideEntryAt[side] = this.time + SUPPLY_SIDE_INTERVAL;
     this.entrySide = side === 'left' ? 'right' : 'left';
-    this.nextEntryAt = this.time + 0.23;
+    this.nextEntryAt = this.time + SUPPLY_ENTRY_INTERVAL;
   }
 
   private alignSupply(body: SoftBody): void {

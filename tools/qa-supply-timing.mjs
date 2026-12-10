@@ -25,7 +25,8 @@ controller.start();
 for (let i = 0; i < 100; i++) controller.update(1 / 60);
 assert.deepEqual(entries.map(e => e.side), ['left', 'right', 'left', 'right']);
 assert.deepEqual(entries.map(e => e.slot), [0, 1, 2, 3]);
-assert.ok(entries.every(e => e.vx === (e.side === 'left' ? 0.8 : -0.8)));
+assert.ok(entries.every(e => e.vx === (e.side === 'left' ? 1.6 : -1.6)));
+assert.ok(entries.every((entry, i) => i === 0 || entry.time - entries[i - 1].time >= 0.5 - 1e-8));
 
 // Two vacancies occur in reverse slot order while their entry side is on cooldown.
 const now = controller.time;
