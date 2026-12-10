@@ -7,6 +7,7 @@ import { GameState } from '../gameplay/GameState';
 import { SoftBody } from '../softbody/SoftBody';
 import { WATER_GAME } from '../softbody/SoftBodyConfig';
 import { HUD } from '../ui/HUD';
+import { DeveloperPanel } from '../ui/DeveloperPanel';
 import { ScreenManager } from '../ui/ScreenManager';
 import { SoftGameController } from './SoftGameController';
 import { SoftGameRenderer } from './SoftGameRenderer';
@@ -29,6 +30,7 @@ export class Game2D {
   private readonly screens: ScreenManager;
   private readonly renderer: SoftGameRenderer;
   private readonly controller: SoftGameController;
+  private readonly developerPanel: DeveloperPanel;
   private readonly canvas: HTMLCanvasElement;
   private readonly stage: HTMLElement;
   private stageSize = { width: 0, height: 0 };
@@ -79,6 +81,8 @@ export class Game2D {
       haptics: (pattern) => this.haptics(pattern),
       onGameOver: () => this.handleGameOver(),
     });
+    this.developerPanel = new DeveloperPanel(this.controller, () => this.state.phase === 'playing',
+      () => this.score.markPractice());
     this.screens = new ScreenManager({
       onStart: () => this.startRun(),
       onResume: () => this.resume(),
@@ -115,6 +119,7 @@ export class Game2D {
     this.screens.hideStart();
     this.screens.hidePause();
     this.screens.hideGameOver();
+    this.developerPanel.close();
     this.score.reset();
     this.controller.start();
     this.state.force('playing');
@@ -153,6 +158,7 @@ export class Game2D {
   private pause(): void {
     if (this.state.phase !== 'playing') return;
     this.cancelAimPointer();
+    this.developerPanel.cancelGesture();
     this.state.transition('paused');
     this.controller.setPaused(true);
     this.hud.setInteractionEnabled(false);
@@ -173,6 +179,7 @@ export class Game2D {
   private handleGameOver(): void {
     if (this.state.phase !== 'playing') return;
     this.state.transition('gameover');
+    this.developerPanel.close();
     this.controller.stop();
     this.hud.setInteractionEnabled(false);
     this.score.persist(true);
@@ -210,6 +217,7 @@ export class Game2D {
       this.replayHintTimer = 0;
     }
     this.score.persist(true);
+    this.developerPanel.close();
     this.controller.stop();
     this.state.force('menu');
     this.audio.pause();

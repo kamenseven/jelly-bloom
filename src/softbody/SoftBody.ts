@@ -510,6 +510,7 @@ export class SoftBody {
     // Contact losses are confined to the corrected nodes so the rest of the
     // membrane can recoil and transfer momentum across the balloon.
     const contactDamping = Math.pow(1 - tuning.contactDamping, 120 * dt);
+    const sideRetention = Math.pow(1 - tuning.sideFriction, 120 * dt);
     for (let i = 0; i < this.n; i++) {
       let vx = (this.px[i] - this.ppx[i]) * invDt;
       let vy = (this.py[i] - this.ppy[i]) * invDt;
@@ -521,7 +522,7 @@ export class SoftBody {
       // settle near the drop point instead of skating across a frictionless
       // floor; normal contact keeps its own damping.
       if (this.floorMask[i]) vx *= 1 - tuning.floorFriction;
-      if (this.sideMask[i]) vy *= 1 - tuning.floorFriction;
+      if (this.sideMask[i]) vy *= sideRetention;
       const speedSq = vx * vx + vy * vy;
       if (speedSq > tuning.maxNodeSpeed * tuning.maxNodeSpeed) {
         const scale = tuning.maxNodeSpeed / Math.sqrt(speedSq);

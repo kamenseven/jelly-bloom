@@ -52,6 +52,21 @@ const loadedSlide = contactSlide(DEFAULT_TUNING.bodyFriction);
 assert.ok(loadedSlide >= 0 && loadedSlide < freeSlide - 0.05);
 console.log('Loaded contact slide', { freeSlide, loadedSlide });
 
+// Wall grip changes only the tangential channel, not the normal response.
+{
+  const world = new SoftBodyWorld({ left: -8, right: 8, floor: 8 }, tuning);
+  const body = makeBody(world, 1, 2, 0, 0);
+  body.sideMask[0] = body.contactMask[0] = 1;
+  body.ppx[0] = body.px[0] - 1 / 120;
+  body.ppy[0] = body.py[0] - 1 / 120;
+  body.reconstructVelocities(1 / 120, { ...tuning, sideFriction: 0 });
+  const normal = body.vx[0];
+  const tangent = body.vy[0];
+  body.reconstructVelocities(1 / 120, tuning);
+  assert.equal(body.vx[0], normal);
+  assert.ok(Math.abs(body.vy[0] / tangent - 0.88) < 1e-6);
+}
+
 function kinetic(bodies) {
   return bodies.reduce((sum, body) => sum + body.vx.reduce((bodySum, vx, i) => bodySum + vx * vx + body.vy[i] ** 2, 0), 0);
 }

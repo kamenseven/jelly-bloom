@@ -23,6 +23,7 @@ export class ScoreManager {
   newLevelRecordThisRun = false;
   private store: SaveStore;
   private dirty = false;
+  private practice = false;
   private persistCooldown = 0;
   private readonly bestAtStart: number;
 
@@ -40,8 +41,16 @@ export class ScoreManager {
     this.bestLevel = this.store.progress.bestLevel;
     this.newRecordThisRun = false;
     this.newLevelRecordThisRun = false;
+    this.practice = false;
     this.dirty = false;
     this.persistCooldown = 0;
+  }
+
+  markPractice(): void {
+    this.persist();
+    this.practice = true;
+    this.newRecordThisRun = false;
+    this.newLevelRecordThisRun = false;
   }
 
   addMerge(newLevelValue: number, chain: number): MergeScore {
@@ -49,12 +58,12 @@ export class ScoreManager {
     const multiplier = 1 + GAME_CONFIG.scoring.chainStep * Math.max(0, chain - 1);
     const points = Math.round(level.value * 10 * multiplier);
     this.score += points;
-    const newRecord = this.score > this.bestScore;
+    const newRecord = !this.practice && this.score > this.bestScore;
     if (newRecord) {
       this.bestScore = this.score;
       this.newRecordThisRun = true;
     }
-    const newLevelRecord = level.value > this.bestLevel;
+    const newLevelRecord = !this.practice && level.value > this.bestLevel;
     if (newLevelRecord) {
       this.bestLevel = level.value;
       this.newLevelRecordThisRun = true;
@@ -79,7 +88,7 @@ export class ScoreManager {
   }
 
   persist(force = false): void {
-    if (!this.dirty && !force) return;
+    if (this.practice || (!this.dirty && !force)) return;
     this.store.update({
       bestScore: Math.max(this.store.progress.bestScore, this.bestScore),
       bestLevel: Math.max(this.store.progress.bestLevel, this.bestLevel),

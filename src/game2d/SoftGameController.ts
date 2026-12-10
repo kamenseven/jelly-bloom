@@ -152,6 +152,47 @@ export class SoftGameController {
     this.deps.score.update(dt);
   }
 
+  /** Add the whole test set without clearing or intersecting existing balls. */
+  insertDeveloperSet(): boolean {
+    if (!this.active || this.over) return false;
+    const { left, right, floor, ceiling = 0 } = this.world.bounds;
+    const margin = 0.07;
+    const occupied = this.world.bodies.map((body) => ({
+      x: body.centerX, y: body.centerY,
+      radius: Math.max(body.radius, ...body.px.map((x, i) => Math.hypot(x - body.centerX, body.py[i] - body.centerY))),
+    }));
+    const placements: { level: JellyLevel; x: number; y: number }[] = [];
+    for (const value of [4096, 1024, 256]) {
+      const level = getLevel(value);
+      const r = level.radius * 1.02;
+      const minX = left + r + margin;
+      const maxX = right - r - margin;
+      const minY = ceiling + r + margin;
+      const maxY = floor - r - margin;
+      let placement: { level: JellyLevel; x: number; y: number } | undefined;
+      search: for (let row = 0; row <= 24; row++) {
+        const y = maxY - (maxY - minY) * row / 24;
+        for (let col = 0; col <= 24; col++) {
+          const x = minX + (maxX - minX) * col / 24;
+          const chamfer = this.world.bounds.chamfer ?? 0;
+          if (Math.min(x - left, right - x) + floor - y < chamfer + (r + margin) * Math.SQRT2) continue;
+          if (occupied.some((other) => Math.hypot(other.x - x, other.y - y) < other.radius + r + margin)) continue;
+          placement = { level, x, y };
+          occupied.push({ x, y, radius: r });
+          break search;
+        }
+      }
+      if (!placement) return false;
+      placements.push(placement);
+    }
+    this.deps.score.markPractice();
+    for (const { level, x, y } of placements) this.world.addBody(this.makeBall(level, x, y, 0, 0));
+    this.deps.score.highestLevel = Math.max(this.deps.score.highestLevel, 4096);
+    this.deps.hud.setMaxLevel(getLevel(this.deps.score.highestLevel));
+    this.syncTraditional();
+    return true;
+  }
+
   private makeBall(level: JellyLevel, x: number, y: number, vx: number, vy: number): SoftBody {
     return new SoftBody({
       id: ++this.bodySequence,
@@ -235,12 +276,14 @@ export class SoftGameController {
     this.dragging = dragging;
   }
 
+  maxLaunchSpeed = 8.5;
+
   private launchVelocity(body: SoftBody): { vx: number; vy: number } {
     const dx = this.aimX - body.centerX;
     const dy = this.aimY - body.centerY;
     const distance = Math.hypot(dx, dy);
     if (distance < 0.06) return { vx: 0, vy: 0 };
-    const speed = clamp(distance * 3.0, 4.0, 8.5);
+    const speed = clamp(distance * 3.0, Math.min(4, this.maxLaunchSpeed), this.maxLaunchSpeed);
     return { vx: dx * speed / distance, vy: dy * speed / distance };
   }
 

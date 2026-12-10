@@ -20,6 +20,8 @@ export interface SoftBodyTuning {
   /** Coulomb coefficient for sliding between loaded membranes. */
   bodyFriction: number;
   floorFriction: number;
+  /** Fraction of tangent speed removed per reference substep at side walls. */
+  sideFriction: number;
   maxNodeSpeed: number;
   wallMargin: number;
   contactMargin: number;
@@ -50,6 +52,7 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   contactDamping: 0.6,
   bodyFriction: 0.25,
   floorFriction: 0,
+  sideFriction: 0.12,
   maxNodeSpeed: 30,
   wallMargin: 0.012,
   contactMargin: 0.032,
