@@ -23,12 +23,13 @@ export interface SoftControllerDeps {
 }
 
 const SUPPLY_Y = 1.24;
-const SUPPLY_ENTRY_SPEED = 0.425;
+const SUPPLY_ENTRY_SPEED = 0.8;
+const SUPPLY_ENTRY_CLEARANCE = 0.025;
 const SUPPLY_SIDE_INTERVAL = 1;
 const BUMPER_HOLD_SECONDS = 5;
 const SUPPLY_X = [-2.42, -0.81, 0.81, 2.42];
 const CHAIN_WINDOW = 0.75;
-const MERGE_READY_DELAY = 1;
+const MERGE_READY_DELAY = 0.7;
 
 export class SoftGameController {
   readonly world: SoftBodyWorld;
@@ -291,10 +292,22 @@ export class SoftGameController {
         neighborLevel = existing.level.value;
       }
     }
+    const randomState = this.randomState;
     const level = this.pickSpawn(neighborLevel);
-    const radius = level.radius;
-    const body = this.makeBall(level, wall + direction * (radius + 0.02),
-      SUPPLY_Y, direction * SUPPLY_ENTRY_SPEED, 0);
+    // Allow for the organic outline and leave the entire new membrane outside.
+    const radius = level.radius * 1.012;
+    const x = wall - direction * (radius + SUPPLY_ENTRY_CLEARANCE);
+    const entryReach = radius + SUPPLY_ENTRY_CLEARANCE + this.tuning.contactMargin;
+    const approach = x + direction * 0.08;
+    for (const existing of this.world.bodies) {
+      if (existing.merging) continue;
+      if (existing.right < Math.min(x, approach) - entryReach ||
+          existing.left > Math.max(x, approach) + entryReach ||
+          existing.bottom < SUPPLY_Y - entryReach || existing.top > SUPPLY_Y + entryReach) continue;
+      this.randomState = randomState;
+      return;
+    }
+    const body = this.makeBall(level, x, SUPPLY_Y, direction * SUPPLY_ENTRY_SPEED, 0);
     this.supply[slot] = body;
     this.world.addSideEntry(body, side);
     this.nextSideEntryAt[side] = this.time + SUPPLY_SIDE_INTERVAL;

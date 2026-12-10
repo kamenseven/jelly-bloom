@@ -75,8 +75,8 @@ merging.restoreRepro(cooldown);
 merging.resolveMerges();
 const result = merging.world.bodies[0];
 assert.equal(result.level.value, 4);
-assert.equal(result.readyAt, merging.time + 1);
-// Launching during that second must not bypass the restriction.
+assert.equal(result.readyAt, merging.time + 0.7);
+// Launching during the cooldown must not bypass the restriction.
 result.translateBodyContact(-result.centerX, 0);
 assert.ok(merging.selectSlot(0));
 merging.setAim(0, result.centerY + 4);

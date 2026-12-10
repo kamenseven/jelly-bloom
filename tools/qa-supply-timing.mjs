@@ -10,11 +10,14 @@ const { SoftGameController } = await import('../src/game2d/SoftGameController.ts
 const ignore = new Proxy({}, { get: () => () => {} });
 const controller = new SoftGameController({ hud: ignore, audio: ignore, score: { highestLevel: 2, update() {} }, renderer: ignore, haptics() {}, onGameOver() {} });
 // Isolate scheduling from merging and collisions while recording actual entries.
-controller.world.step = () => {};
+controller.world.step = (dt) => {
+  for (const ball of controller.world.bodies) ball.translateBodyContact(ball.centerVX * dt, 0);
+};
 controller.resolveMerges = () => {};
 const entries = [];
 const add = controller.world.addSideEntry.bind(controller.world);
 controller.world.addSideEntry = (ball, side) => {
+  assert.ok(side === 'left' ? ball.right < controller.world.bounds.left : ball.left > controller.world.bounds.right);
   entries.push({ time: controller.time, side, vx: ball.centerVX, slot: controller.supply.indexOf(ball) });
   add(ball, side);
 };
@@ -22,7 +25,7 @@ controller.start();
 for (let i = 0; i < 100; i++) controller.update(1 / 60);
 assert.deepEqual(entries.map(e => e.side), ['left', 'right', 'left', 'right']);
 assert.deepEqual(entries.map(e => e.slot), [0, 1, 2, 3]);
-assert.ok(entries.every(e => e.vx === (e.side === 'left' ? 0.425 : -0.425)));
+assert.ok(entries.every(e => e.vx === (e.side === 'left' ? 0.8 : -0.8)));
 
 // Two vacancies occur in reverse slot order while their entry side is on cooldown.
 const now = controller.time;
@@ -45,4 +48,20 @@ for (const side of ['left', 'right']) {
 controller.start();
 assert.equal(entries.at(-1).time, 0);
 assert.equal(entries.at(-1).side, 'left');
-console.log('Supply entry velocity, per-side one-second interval, queue order, pause and restart passed.');
+// An occupied entrance keeps the vacancy queued and consumes no random draw.
+const first = controller.supply[0];
+controller.world.removeBody(first);
+controller.supply[0] = null;
+const blocker = controller.makeBall(first.level, controller.world.bounds.left + 0.015, first.centerY, 0, 0);
+controller.world.addBody(blocker);
+controller.entrySide = 'left';
+controller.time = 1;
+const beforeBlocked = entries.length;
+const randomState = controller.randomState;
+controller.refillSupply();
+assert.equal(entries.length, beforeBlocked);
+assert.equal(controller.randomState, randomState);
+controller.world.removeBody(blocker);
+controller.refillSupply();
+assert.equal(entries.length, beforeBlocked + 1);
+console.log('Outside births, speed, per-side interval, blocked entrance, queue order, pause and restart passed.');

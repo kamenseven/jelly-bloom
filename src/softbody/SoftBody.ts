@@ -221,7 +221,7 @@ export class SoftBody {
     }
   }
 
-  beginStep(dt: number, tuning: SoftBodyTuning, accelerationX = 0, gravity = tuning.gravity): void {
+  beginStep(dt: number, tuning: SoftBodyTuning, accelerationX = 0, gravity = tuning.gravity, airDamping = tuning.airDamping): void {
     this.age += dt;
     this.lambdaArea = 0;
     this.lambdaEdge.fill(0);
@@ -234,7 +234,7 @@ export class SoftBody {
     this.prevCenterY = this.centerY;
 
     // airDamping is specified for a reference 120 Hz substep.
-    const damping = Math.exp(-tuning.airDamping * 120 * dt);
+    const damping = Math.exp(-airDamping * 120 * dt);
     const ax = accelerationX * dt;
     const g = gravity * dt;
     for (let i = 0; i < this.n; i++) {

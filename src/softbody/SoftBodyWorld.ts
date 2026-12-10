@@ -273,7 +273,9 @@ export class SoftBodyWorld {
         }
         this.constrainVelocity?.(body);
         const acceleration = this.bodyAcceleration?.(body);
-        body.beginStep(subDt, this.tuning, acceleration?.x, acceleration?.y);
+        // Keep the configured entry speed while crossing the wall opening.
+        const airDamping = this.sideEntries.has(body) ? 0 : this.tuning.airDamping;
+        body.beginStep(subDt, this.tuning, acceleration?.x, acceleration?.y, airDamping);
       }
 
       const detectStart = performance.now();
