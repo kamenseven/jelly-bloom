@@ -111,7 +111,7 @@ export class SoftBodyWorld {
   private bumperContactSides = new Set<'left' | 'right'>();
   private bumperContactSpeeds: { left: number; right: number } = { left: 0, right: 0 };
   /** Optional per-substep game forces. The lab leaves this unset. */
-  bodyAcceleration?: (body: SoftBody) => { x: number; y: number } | undefined;
+  bodyAcceleration?: (body: SoftBody, dt: number, entering: boolean) => { x: number; y: number } | undefined;
   private sideEntries = new Map<SoftBody, 'left' | 'right'>();
 
   addSideEntry(body: SoftBody, side: 'left' | 'right'): void {
@@ -272,9 +272,10 @@ export class SoftBodyWorld {
           this.sideEntries.delete(body);
         }
         this.constrainVelocity?.(body);
-        const acceleration = this.bodyAcceleration?.(body);
+        const entering = this.sideEntries.has(body);
+        const acceleration = this.bodyAcceleration?.(body, subDt, entering);
         // Keep the configured entry speed while crossing the wall opening.
-        const airDamping = this.sideEntries.has(body) ? 0 : this.tuning.airDamping;
+        const airDamping = entering ? 0 : this.tuning.airDamping;
         body.beginStep(subDt, this.tuning, acceleration?.x, acceleration?.y, airDamping);
       }
 

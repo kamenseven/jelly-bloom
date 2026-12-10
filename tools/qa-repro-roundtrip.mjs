@@ -65,6 +65,19 @@ rail.update(1/60);
 const launched = rail.captureRepro().world.bodies.find(ball => ball.id === slot.id);
 assert.ok(launched.centerVY > 1, 'released balls retain downward launch velocity');
 
+// An isolated waiting ball converges to the inward speed from either side.
+for (const side of [-1, 1]) {
+  const drift = create();
+  const body = drift.world.bodies[0];
+  drift.world.clear();
+  body.reset(side * 1.5, 1.24, body.radius, body.level, 0, 0);
+  drift.world.addBody(body);
+  drift.refillAt.fill(Infinity);
+  for (let i = 0; i < 30; i++) drift.update(1 / 60);
+  assert.ok(Math.abs(body.centerVX + side * 0.2) < 0.005);
+  assert.ok(Math.abs(body.centerX) < 1.45);
+}
+
 const merging = create();
 const cooldown = normalized(merging);
 const seed = cooldown.world.bodies[0];

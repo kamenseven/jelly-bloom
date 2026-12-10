@@ -24,6 +24,8 @@ export interface SoftControllerDeps {
 
 const SUPPLY_Y = 1.24;
 const SUPPLY_ENTRY_SPEED = 0.8;
+const SUPPLY_CENTER_SPEED = 0.2;
+const SUPPLY_CENTER_ACCEL_LIMIT = 2.4;
 const SUPPLY_ENTRY_CLEARANCE = 0.025;
 const SUPPLY_SIDE_INTERVAL = 1;
 const BUMPER_HOLD_SECONDS = 5;
@@ -88,7 +90,21 @@ export class SoftGameController {
       if (this.supply.includes(body)) body.cancelVerticalDrift();
     };
     const floatingAcceleration = { x: 0, y: 0 };
-    this.world.bodyAcceleration = (body) => this.supply.includes(body) ? floatingAcceleration : undefined;
+    this.world.bodyAcceleration = (body, dt, entering) => {
+      if (!this.supply.includes(body)) return undefined;
+      floatingAcceleration.x = 0;
+      if (!entering) {
+        const { left, right } = this.world.bounds;
+        const distance = (left + right) / 2 - body.centerX;
+        // Ease to a stop near the centre. A bounded drive lets collisions
+        // push waiting balls apart without resetting their velocity each step.
+        const target = clamp(distance * 4, -SUPPLY_CENTER_SPEED, SUPPLY_CENTER_SPEED);
+        const dampedVX = body.centerVX * Math.exp(-this.world.tuning.airDamping * 120 * dt);
+        floatingAcceleration.x = clamp((target - dampedVX) / dt,
+          -SUPPLY_CENTER_ACCEL_LIMIT, SUPPLY_CENTER_ACCEL_LIMIT);
+      }
+      return floatingAcceleration;
+    };
     this.currentLevel = getLevel(2);
     this.nextLevel = getLevel(2);
   }
