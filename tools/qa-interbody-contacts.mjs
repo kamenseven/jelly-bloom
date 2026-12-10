@@ -25,6 +25,33 @@ function makeBody(world, id, value, x, y, vx = 0, vy = 0, nodeCount = 28) {
   return body;
 }
 
+// Exercise a single loaded contact: friction must oppose slide, not add bounce.
+function contactSlide(bodyFriction) {
+  const world = new SoftBodyWorld({ left: -8, right: 8, floor: 8 }, { ...tuning, bodyFriction });
+  const a = makeBody(world, 1, 2, 0, -0.3);
+  const b = makeBody(world, 2, 2, 0, 0.3);
+  a.px[0] = 0;
+  a.py[0] = -0.02;
+  b.px[0] = -0.15;
+  b.py[0] = 0;
+  b.px[1] = 0.15;
+  b.py[1] = 0;
+  a.vx[0] = 0.4;
+  a.vy[0] = 0.5;
+  world.contactCount = 1;
+  world.nodeBody[0] = 0;
+  world.nodeIndex[0] = 0;
+  world.edgeBody[0] = 1;
+  world.edgeIndex[0] = 0;
+  world.solveBodyContactVelocities();
+  assert.ok(Math.abs(a.vy[0] - (b.vy[0] + b.vy[1]) / 2) < 1e-6);
+  return a.vx[0] - (b.vx[0] + b.vx[1]) / 2;
+}
+const freeSlide = contactSlide(0);
+const loadedSlide = contactSlide(DEFAULT_TUNING.bodyFriction);
+assert.ok(loadedSlide >= 0 && loadedSlide < freeSlide - 0.05);
+console.log('Loaded contact slide', { freeSlide, loadedSlide });
+
 function kinetic(bodies) {
   return bodies.reduce((sum, body) => sum + body.vx.reduce((bodySum, vx, i) => bodySum + vx * vx + body.vy[i] ** 2, 0), 0);
 }

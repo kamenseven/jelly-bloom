@@ -911,8 +911,8 @@ export class SoftBodyWorld {
       }
     }
     const margin = this.tuning.contactMargin + 0.008;
-    // Sequential inelastic normal impulses retain tangential compliance and
-    // never add kinetic energy. Only closing relative motion is removed.
+    // Inelastic normal response plus load-limited tangential friction.
+    // Neither impulse reverses relative velocity on its axis.
     for (let ci = 0; ci < this.contactCount; ci++) {
       const a = this.bodies[this.nodeBody[ci]];
       const b = this.bodies[this.edgeBody[ci]];
@@ -924,20 +924,30 @@ export class SoftBodyWorld {
       if (signed > margin + squeezeSkin(a, b) || dist > Math.max(0.14, margin * 2)) continue;
       this.markSqueeze(a, b);
       const w = 1 - t;
-      const normalVelocity = (a.vx[ai] - w * b.vx[bi] - t * b.vx[bj]) * nx
-        + (a.vy[ai] - w * b.vy[bi] - t * b.vy[bj]) * ny;
+      const relativeX = a.vx[ai] - w * b.vx[bi] - t * b.vx[bj];
+      const relativeY = a.vy[ai] - w * b.vy[bi] - t * b.vy[bj];
+      const normalVelocity = relativeX * nx + relativeY * ny;
       if (normalVelocity >= 0) continue;
       let invA = a.inverseMass;
       let invB = b.inverseMass;
       if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
       else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
-      const impulse = -normalVelocity / (invA + invB * (w * w + t * t));
-      a.vx[ai] += nx * impulse * invA;
-      a.vy[ai] += ny * impulse * invA;
-      b.vx[bi] -= nx * impulse * invB * w;
-      b.vy[bi] -= ny * impulse * invB * w;
-      b.vx[bj] -= nx * impulse * invB * t;
-      b.vy[bj] -= ny * impulse * invB * t;
+      const effectiveInvMass = invA + invB * (w * w + t * t);
+      const impulse = -normalVelocity / effectiveInvMass;
+      const slideVelocity = -relativeX * ny + relativeY * nx;
+      // Give settled contacts more grip than sharp impacts. This avoids
+      // converting a fast glancing hit into a large rotational kick.
+      const settling = Math.max(0, 1 - Math.hypot(relativeX, relativeY) / 1.25);
+      const frictionLimit = this.tuning.bodyFriction * settling * impulse;
+      const friction = Math.max(-frictionLimit, Math.min(frictionLimit, -slideVelocity / effectiveInvMass));
+      const ix = nx * impulse - ny * friction;
+      const iy = ny * impulse + nx * friction;
+      a.vx[ai] += ix * invA;
+      a.vy[ai] += iy * invA;
+      b.vx[bi] -= ix * invB * w;
+      b.vy[bi] -= iy * invB * w;
+      b.vx[bj] -= ix * invB * t;
+      b.vy[bj] -= iy * invB * t;
     }
   }
 

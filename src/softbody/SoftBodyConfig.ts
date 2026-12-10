@@ -17,6 +17,8 @@ export interface SoftBodyTuning {
   airDamping: number;
   wallDamping: number;
   contactDamping: number;
+  /** Coulomb coefficient for sliding between loaded membranes. */
+  bodyFriction: number;
   floorFriction: number;
   maxNodeSpeed: number;
   wallMargin: number;
@@ -46,6 +48,7 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   airDamping: 0.009,
   wallDamping: 0.16,
   contactDamping: 0.6,
+  bodyFriction: 0.25,
   floorFriction: 0,
   maxNodeSpeed: 30,
   wallMargin: 0.012,
