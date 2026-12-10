@@ -72,6 +72,7 @@ export class DeveloperPanel {
         ? '已加入三颗测试球，本局不计入纪录。'
         : '场内没有足够空间，未加入测试球。';
     });
+    this.button(actions, '复制复现数据', () => { void this.copyRepro(); });
     this.button(actions, '恢复默认', () => {
       this.resetTuning();
       this.status.textContent = '已恢复默认参数。';
@@ -157,6 +158,26 @@ export class DeveloperPanel {
     this.panel.hidden = true;
     this.trigger.classList.remove('developer-active');
     this.resetTuning();
+  }
+
+  private async copyRepro(): Promise<void> {
+    this.panel.querySelector('.developer-snapshot')?.remove();
+    const json = JSON.stringify(this.game.captureRepro());
+    try {
+      await navigator.clipboard.writeText(json);
+      this.status.textContent = '已复制复现数据，可以直接粘贴发给我。';
+    } catch {
+      const text = document.createElement('textarea');
+      text.className = 'developer-snapshot';
+      text.readOnly = true;
+      text.value = json;
+      text.setAttribute('aria-label', '复现数据 JSON');
+      this.status.after(text);
+      text.focus();
+      text.select();
+      text.setSelectionRange(0, json.length);
+      this.status.textContent = '无法自动写入剪贴板，请复制下面已选中的 JSON。';
+    }
   }
 
   private resetTuning(): void {

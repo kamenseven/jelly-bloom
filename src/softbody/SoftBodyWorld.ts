@@ -162,6 +162,35 @@ export class SoftBodyWorld {
     this.tuning = { ...tuning };
   }
 
+  captureFrame() {
+    return {
+      bounds: { ...this.bounds }, tuning: { ...this.tuning },
+      bumpers: { left: { ...this.bumpers.left }, right: { ...this.bumpers.right } },
+      bodies: this.bodies.map((body) => body.captureFrame()),
+      sideEntries: Array.from(this.sideEntries, ([body, side]) => ({ id: body.id, side })),
+      recoveryPairs: Array.from(this.recoveryPairs.values(), ({ a, b, ...state }) => ({ ...state, a: a.id, b: b.id })),
+    };
+  }
+
+  restoreFrame(frame: ReturnType<SoftBodyWorld['captureFrame']>, bodies: SoftBody[]): void {
+    this.clear();
+    this.bounds = { ...frame.bounds };
+    this.tuning = { ...frame.tuning };
+    Object.assign(this.bumpers.left, frame.bumpers.left);
+    Object.assign(this.bumpers.right, frame.bumpers.right);
+    this.bodies.push(...bodies);
+    const byId = new Map(bodies.map(body => [body.id, body]));
+    for (const { id, side } of frame.sideEntries) {
+      const body = byId.get(id);
+      if (body) this.sideEntries.set(body, side);
+    }
+    for (const { a: idA, b: idB, ...state } of frame.recoveryPairs) {
+      const a = byId.get(idA);
+      const b = byId.get(idB);
+      if (a && b) this.recoveryPairs.set(this.pairKey(a, b), { ...state, a, b });
+    }
+  }
+
   addBody(body: SoftBody): void {
     this.bodies.push(body);
   }

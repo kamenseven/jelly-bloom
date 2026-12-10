@@ -54,3 +54,4 @@
   border-bottom: 1px solid #eddfef;
 }
 .developer-setting small { grid-column: 1 / -1; color: #644c71; }
+.developer-snapshot { display: block; width: 100%; height: 84px; margin-bottom: 8px; font: 16px monospace; user-select: text; }

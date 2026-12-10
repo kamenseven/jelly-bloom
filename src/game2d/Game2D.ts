@@ -488,6 +488,14 @@ export class Game2D {
         const steps = Math.floor(seconds / FIXED);
         for (let i = 0; i < steps; i++) game.controller.update(FIXED);
       },
+      restoreRepro: (json: string) => {
+        const snapshot = JSON.parse(json) as ReturnType<SoftGameController['captureRepro']>;
+        if (snapshot.format !== 'jelly-bloom-repro' || snapshot.version !== 1) throw new Error('Unsupported repro format');
+        game.startRun();
+        game.controller.restoreRepro(snapshot);
+        game.pause();
+        game.renderer.render(game.controller.world, game.aimState(), game.controller.danger, performance.now() / 1000, 0);
+      },
       snapshot: () => ({
         bodies: game.controller.world.bodies.map((b) => ({
           level: b.level.value,

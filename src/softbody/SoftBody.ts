@@ -498,6 +498,34 @@ export class SoftBody {
     this.ppy[i] += this.py[i] - y;
   }
 
+  captureFrame() {
+    return {
+      id: this.id, value: this.levelValue, radius: this.radius, seed: this.seed,
+      centerX: this.centerX, centerY: this.centerY, centerVX: this.centerVX, centerVY: this.centerVY,
+      liquidX: this.liquidX, liquidY: this.liquidY, liquidVX: this.liquidVX, liquidVY: this.liquidVY,
+      age: this.age, readyAt: this.readyAt, restArea: this.restArea, area: this.area,
+      areaRatio: this.areaRatio, areaError: this.areaError, popPhase: this.popPhase,
+      sleeping: this.sleeping, sleepTimer: this.sleepTimer, merging: this.merging,
+      px: Array.from(this.px), py: Array.from(this.py), vx: Array.from(this.vx), vy: Array.from(this.vy),
+      edgeRest: Array.from(this.edgeRest), bendRest: Array.from(this.bendRest),
+    };
+  }
+
+  /** Restore at a fixed-step boundary; transient solver arrays are rebuilt. */
+  restoreFrame(frame: ReturnType<SoftBody['captureFrame']>): void {
+    const { id, value, radius, seed, px, py, vx, vy, edgeRest, bendRest, ...state } = frame;
+    Object.assign(this, state);
+    this.px.set(px);
+    this.py.set(py);
+    this.ppx.set(px);
+    this.ppy.set(py);
+    this.vx.set(vx);
+    this.vy.set(vy);
+    this.edgeRest.set(edgeRest);
+    this.bendRest.set(bendRest);
+    this.updateBounds();
+  }
+
   /** Translate the whole membrane without adding momentum or strain. */
   translateBodyContact(dx: number, dy: number): void {
     for (let i = 0; i < this.n; i++) this.correctBodyContact(i, dx, dy);

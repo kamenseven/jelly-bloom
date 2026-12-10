@@ -46,6 +46,13 @@ export class SoftGameController {
 
   private deps: SoftControllerDeps;
   private bodySequence = 0;
+  private randomState = 1;
+
+  // Keep gameplay randomness replayable without making cosmetic effects deterministic.
+  private random(): number {
+    this.randomState = (Math.imul(this.randomState, 1664525) + 1013904223) >>> 0;
+    return this.randomState / 4294967296;
+  }
   private dropCooldown = 0;
   private shakeCharges = 3;
   private swapCharges = 3;
@@ -104,6 +111,7 @@ export class SoftGameController {
     this.over = false;
     this.active = true;
     this.bodySequence = 0;
+    this.randomState = (Math.random() * 4294967296) >>> 0;
     this.entrySide = 'left';
     this.nextEntryAt = 0;
     this.nextSideEntryAt.left = this.nextSideEntryAt.right = 0;
@@ -154,6 +162,52 @@ export class SoftGameController {
     this.updateBumpers(dt);
     this.syncTraditional();
     this.deps.score.update(dt);
+  }
+
+  captureRepro() {
+    return {
+      format: 'jelly-bloom-repro', version: 1,
+      world: this.world.captureFrame(),
+      tuning: { ...this.tuning },
+      supply: this.supply.map(body => body?.id ?? null),
+      refillAt: this.refillAt.map(time => Number.isFinite(time) ? time : null),
+      nextSideEntryAt: { ...this.nextSideEntryAt },
+      queue: { current: this.currentLevel.value, next: this.nextLevel.value },
+      score: { score: this.deps.score.score, highestLevel: this.deps.score.highestLevel },
+      state: {
+        time: this.time, bodySequence: this.bodySequence, randomState: this.randomState,
+        dropCooldown: this.dropCooldown, shakeCharges: this.shakeCharges, swapCharges: this.swapCharges,
+        chain: this.chain, lastMergeAt: this.lastMergeAt, merges: this.merges,
+        bumperHold: this.bumperHold, bumperWarned: this.bumperWarned, danger: this.danger,
+        entrySide: this.entrySide, nextEntryAt: this.nextEntryAt, maxLaunchSpeed: this.maxLaunchSpeed,
+        selectedSlot: this.selectedSlot, aimX: this.aimX, aimY: this.aimY, dragging: this.dragging,
+      },
+    } as const;
+  }
+
+  /** Local QA only: restore trusted data produced by captureRepro(). */
+  restoreRepro(snapshot: ReturnType<SoftGameController['captureRepro']>): void {
+    if (snapshot.format !== 'jelly-bloom-repro' || snapshot.version !== 1) throw new Error('Unsupported repro format');
+    this.deps.score.markPractice();
+    Object.assign(this.deps.score, { score: snapshot.score.score, highestLevel: snapshot.score.highestLevel });
+    this.tuning = { ...snapshot.tuning };
+    const bodies = snapshot.world.bodies.map(frame => {
+      const body = new SoftBody({ id: frame.id, level: getLevel(frame.value), radius: frame.radius,
+        x: frame.centerX, y: frame.centerY, nodeCount: frame.px.length, seed: frame.seed }, this.tuning);
+      body.restoreFrame(frame);
+      return body;
+    });
+    this.world.restoreFrame(snapshot.world, bodies);
+    Object.assign(this, snapshot.state);
+    Object.assign(this.nextSideEntryAt, snapshot.nextSideEntryAt);
+    this.refillAt = snapshot.refillAt.map(time => time ?? Infinity);
+    this.supply = snapshot.supply.map(id => bodies.find(body => body.id === id) ?? null);
+    this.currentLevel = getLevel(snapshot.queue.current);
+    this.nextLevel = getLevel(snapshot.queue.next);
+    this.lastTraditional = -1;
+    this.syncHud();
+    this.syncTraditional();
+    this.deps.hud.setDanger(this.world.bumpers.left.progress, this.world.bumpers.right.progress);
   }
 
   /** Add the whole test set without clearing or intersecting existing balls. */
@@ -326,8 +380,8 @@ export class SoftGameController {
     this.deps.hud.setToolCharges(this.shakeCharges, this.swapCharges);
     for (const body of this.world.bodies) {
       body.applyImpulse(
-        (Math.random() - 0.5) * 2.5,
-        -0.8 - Math.random() * 1.4,
+        (this.random() - 0.5) * 2.5,
+        -0.8 - this.random() * 1.4,
       );
       body.wake();
       this.deps.renderer.spawnToolPulse(body.centerX, body.centerY, body.level.pale);
@@ -560,7 +614,7 @@ export class SoftGameController {
     // Geometric decay 0.62: 2 is most common, high tiers become rarer.
     const weights = eligible.map((_, index) => 0.62 ** index);
     const total = weights.reduce((sum, weight) => sum + weight, 0);
-    let ticket = Math.random() * total;
+    let ticket = this.random() * total;
     for (let i = 0; i < eligible.length; i++) {
       ticket -= weights[i];
       if (ticket <= 0) return eligible[i];

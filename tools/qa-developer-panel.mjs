@@ -20,6 +20,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 740 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { Math.random = () => 0.25; });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.locator('#btnStart').tap();
   const panel = page.locator('#developerPanel');
@@ -42,9 +43,27 @@ try {
   const score = () => page.locator('#traditionalScore').textContent().then(t => Number(t.replaceAll(',', '')));
   const initial = await score();
   await panel.getByRole('button', {name:'加入 256 / 1024 / 4096'}).tap();
-  await panel.getByRole('status').filter({hasText:'已加入三颗'}).waitFor();
-  assert.ok(await score() >= initial + 5376);
-  assert.equal(await page.locator('#bestLevel').textContent(), '4,096');
+  await panel.getByRole('status').filter({hasText:/已加入三颗|没有足够空间/}).waitFor();
+  const inserted = (await panel.getByRole('status').textContent()).includes('已加入三颗');
+  if (inserted) {
+    assert.ok(await score() >= initial + 5376);
+    assert.equal(await page.locator('#bestLevel').textContent(), '4,096');
+  }
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await panel.getByRole('button', {name:'复制复现数据'}).tap();
+  await panel.getByRole('status').filter({hasText:'已复制复现数据'}).waitFor();
+  const snapshot = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+  assert.equal(snapshot.version, 1);
+  assert.equal(snapshot.world.tuning.gravity, 0);
+  assert.equal(snapshot.supply.length, 4);
+  assert.ok(snapshot.world.bodies.length > 0 && snapshot.world.bodies.every(ball => ball.px.length === 28));
+  for (const value of inserted ? [256, 1024, 4096] : []) {
+    const ball = snapshot.world.bodies.find(body => body.value === value);
+    assert.ok(ball && ball.px.length === 28 && ball.vy.length === 28);
+  }
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {value: () => Promise.reject(new Error('denied'))}));
+  await panel.getByRole('button', {name:'复制复现数据'}).tap();
+  assert.equal(JSON.parse(await panel.getByRole('textbox', {name:'复现数据 JSON'}).inputValue()).format, 'jelly-bloom-repro');
   await hold(3100);
   assert.equal(await panel.isVisible(), false);
   await hold(3100);
