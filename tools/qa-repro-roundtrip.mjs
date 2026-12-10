@@ -12,7 +12,8 @@ const create = () => {
     this.score += value;
     return { points: value, newLevelRecord: false };
   } };
-  const game = new SoftGameController({hud:ignore, renderer:ignore, audio:ignore, score, haptics(){}, onGameOver(){}});
+  const renderer = new Proxy({ worldToScreen: (x, y) => ({ x, y }) }, { get: (target, key) => target[key] ?? (() => {}) });
+  const game = new SoftGameController({hud:ignore, renderer, audio:ignore, score, haptics(){}, onGameOver(){}});
   game.start();
   return game;
 };
@@ -63,3 +64,29 @@ assert.ok(rail.releaseLaunch());
 rail.update(1/60);
 const launched = rail.captureRepro().world.bodies.find(ball => ball.id === slot.id);
 assert.ok(launched.centerVY > 1, 'released balls retain downward launch velocity');
+
+const merging = create();
+const cooldown = normalized(merging);
+const seed = cooldown.world.bodies[0];
+// One waiting 2 merges with a field 2 and remains selectable as a 4.
+cooldown.world.bodies = [{ ...seed, value: 2 }, { ...seed, id: 2, value: 2 }];
+cooldown.state.bodySequence = 2;
+merging.restoreRepro(cooldown);
+merging.resolveMerges();
+const result = merging.world.bodies[0];
+assert.equal(result.level.value, 4);
+assert.equal(result.readyAt, merging.time + 1);
+// Launching during that second must not bypass the restriction.
+result.translateBodyContact(-result.centerX, 0);
+assert.ok(merging.selectSlot(0));
+merging.setAim(0, result.centerY + 4);
+assert.ok(merging.releaseLaunch());
+const partner = merging.makeBall(result.level, result.centerX, result.centerY, 0, 0);
+merging.world.addBody(partner);
+merging.time = result.readyAt - 0.001;
+merging.resolveMerges();
+assert.equal(merging.world.bodies.length, 2);
+merging.time = result.readyAt;
+merging.resolveMerges();
+assert.equal(merging.world.bodies[0].level.value, 8);
+assert.equal(merging.world.bodies.length, 1);

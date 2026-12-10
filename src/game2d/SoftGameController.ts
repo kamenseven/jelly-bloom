@@ -23,12 +23,12 @@ export interface SoftControllerDeps {
 }
 
 const SUPPLY_Y = 1.24;
-const SUPPLY_ENTRY_SPEED = 0.85;
+const SUPPLY_ENTRY_SPEED = 0.425;
 const SUPPLY_SIDE_INTERVAL = 1;
 const BUMPER_HOLD_SECONDS = 5;
 const SUPPLY_X = [-2.42, -0.81, 0.81, 2.42];
 const CHAIN_WINDOW = 0.75;
-const MERGE_READY_DELAY = 0.12;
+const MERGE_READY_DELAY = 1;
 
 export class SoftGameController {
   readonly world: SoftBodyWorld;
@@ -372,7 +372,7 @@ export class SoftGameController {
     const velocity = this.launchVelocity(body);
     if (!velocity.vx && !velocity.vy) return false;
     body.applyImpulse(velocity.vx - body.centerVX, velocity.vy - body.centerVY);
-    body.readyAt = this.time;
+    // Launching a merged supply ball must not bypass its merge cooldown.
     this.supply[slot] = null;
     this.refillAt[slot] = this.time + WATER_GAME.supply.refillSeconds;
     this.selectedSlot = -1;
