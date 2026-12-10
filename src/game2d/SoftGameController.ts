@@ -23,6 +23,8 @@ export interface SoftControllerDeps {
 }
 
 const SUPPLY_Y = 1.24;
+const SUPPLY_ENTRY_SPEED = 0.85;
+const SUPPLY_SIDE_INTERVAL = 1;
 const BUMPER_HOLD_SECONDS = 5;
 const SUPPLY_X = [-2.42, -0.81, 0.81, 2.42];
 const CHAIN_WINDOW = 0.75;
@@ -57,6 +59,7 @@ export class SoftGameController {
   private bumperHold = 0;
   private entrySide: 'left' | 'right' = 'left';
   private nextEntryAt = 0;
+  private readonly nextSideEntryAt = { left: 0, right: 0 };
 
   constructor(deps: SoftControllerDeps) {
     this.deps = deps;
@@ -103,6 +106,7 @@ export class SoftGameController {
     this.bodySequence = 0;
     this.entrySide = 'left';
     this.nextEntryAt = 0;
+    this.nextSideEntryAt.left = this.nextSideEntryAt.right = 0;
     for (let i = 0; i < this.supply.length; i++) {
       this.refillAt[i] = i * 0.18;
     }
@@ -204,9 +208,14 @@ export class SoftGameController {
 
   private refillSupply(): void {
     if (this.time < this.nextEntryAt) return;
-    const slot = this.supply.findIndex((body, i) => body === null && this.time >= this.refillAt[i]);
+    let slot = -1;
+    for (let i = 0; i < this.supply.length; i++) {
+      if (this.supply[i] !== null || this.refillAt[i] > this.time) continue;
+      if (slot < 0 || this.refillAt[i] < this.refillAt[slot]) slot = i;
+    }
     if (slot < 0) return;
     const side = this.entrySide;
+    if (this.time + 1e-9 < this.nextSideEntryAt[side]) return;
     const direction = side === 'left' ? 1 : -1;
     const wall = side === 'left' ? this.world.bounds.left : this.world.bounds.right;
     let neighborLevel: number | undefined;
@@ -222,9 +231,10 @@ export class SoftGameController {
     const level = this.pickSpawn(neighborLevel);
     const radius = level.radius;
     const body = this.makeBall(level, wall + direction * (radius + 0.02),
-      SUPPLY_Y, direction * 1.35, 0);
+      SUPPLY_Y, direction * SUPPLY_ENTRY_SPEED, 0);
     this.supply[slot] = body;
     this.world.addSideEntry(body, side);
+    this.nextSideEntryAt[side] = this.time + SUPPLY_SIDE_INTERVAL;
     this.entrySide = side === 'left' ? 'right' : 'left';
     this.nextEntryAt = this.time + 0.23;
   }
