@@ -47,6 +47,7 @@ const CONTACT_BUDGET = 1600;
 const MAX_RECOVERY_PER_PASS = 0.045;
 const MAX_CONTACT_MASS_RATIO = 32;
 const LARGE_RECOVERY_RADIUS = 1.2;
+const MAX_LARGE_RECOVERY_PASS = 0.18;
 const SMALL_CONTACT_RADIUS = 0.5;
 const SQUEEZE_RADIUS_RATIO = 2.5;
 const SQUEEZE_CONTACT_SKIN = 0.028;
@@ -573,7 +574,7 @@ export class SoftBodyWorld {
       }
       // A recovery takes several fixed steps but does not depend on solver
       // iteration count. Transfer unused travel from a wall-pinned body.
-      const cap = squeezeSkin(a, b) > 0 ? 0.035 : Math.max(0.12, Math.min(a.radius, b.radius) * 0.22);
+      const cap = squeezeSkin(a, b) > 0 ? 0.035 : Math.max(0.12, Math.min(MAX_LARGE_RECOVERY_PASS, Math.min(a.radius, b.radius) * 0.28));
       const travelA = this.wallTravel(a, -nx, -ny);
       const travelB = this.wallTravel(b, nx, ny);
       const correction = Math.min(cap, depth + margin, travelA + travelB);
