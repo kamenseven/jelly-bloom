@@ -27,9 +27,9 @@ const SUPPLY_Y_RANGE = {
   min: SUPPLY_Y - getLevel(2).radius,
   max: SUPPLY_Y + getLevel(2).radius,
 };
-const SUPPLY_ENTRY_SPEED = 1.6;
+const SUPPLY_ENTRY_SPEED = 2.4;
 const SUPPLY_ENTRY_INTERVAL = 0.5;
-const SUPPLY_CENTER_SPEED = 0.2;
+const SUPPLY_CENTER_SPEED = 0.4;
 const SUPPLY_CENTER_ACCEL_LIMIT = 2.4;
 const SUPPLY_ENTRY_CLEARANCE = 0.025;
 const SUPPLY_SIDE_INTERVAL = 1;

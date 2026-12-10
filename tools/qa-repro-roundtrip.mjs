@@ -83,7 +83,7 @@ for (const side of [-1, 1]) {
   drift.world.addBody(body);
   drift.refillAt.fill(Infinity);
   for (let i = 0; i < 30; i++) drift.update(1 / 60);
-  assert.ok(Math.abs(body.centerVX + side * 0.2) < 0.005);
+  assert.ok(Math.abs(body.centerVX + side * 0.4) < 0.005);
   assert.ok(Math.abs(body.centerX) < 1.45);
 }
 
