@@ -50,3 +50,15 @@ const open = dropBetween(0.75);
 console.log({ narrow, open });
 assert.ok(narrow < 4, 'small ball must stay on the approach side of a narrow throat');
 assert.ok(open > 5, 'small ball must still pass through an open route');
+
+// The lower-right ball in the report carried fast deformation velocities
+// even though limiting the centre velocity was already enabled.
+const squeezed = add(new SoftBodyWorld({ left: -3.15, right: 3.15, floor: 7.15 }, DEFAULT_TUNING), 4, 1.69, 6.97);
+for (let i = 0; i < squeezed.n; i++) {
+  squeezed.vx[i] = 2 + (i < squeezed.n / 2 ? 8 : -8);
+  squeezed.vy[i] = 1;
+}
+squeezed.dampSqueezedMembrane(1/120);
+const mean = squeezed.vx.reduce((a, b) => a + b, 0) / squeezed.n;
+assert.ok(Math.abs(mean - 2) < 1e-6, 'membrane damping must preserve average velocity');
+assert.ok(Math.max(...squeezed.vx) - mean < 5.7, 'squeezed contour recoil loses at least 29% per substep');

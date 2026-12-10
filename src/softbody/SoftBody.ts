@@ -591,6 +591,29 @@ export class SoftBody {
     }
   }
 
+  /** Remove only bulk drift on the floating rail, not membrane motion. */
+  cancelVerticalDrift(): void {
+    const mean = this.vy.reduce((sum, v) => sum + v, 0) / this.n;
+    for (let i = 0; i < this.n; i++) this.vy[i] -= mean;
+  }
+
+  /** Dissipate membrane recoil in a squeeze without damping bulk motion. */
+  dampSqueezedMembrane(dt: number): void {
+    let vx = 0;
+    let vy = 0;
+    for (let i = 0; i < this.n; i++) {
+      vx += this.vx[i];
+      vy += this.vy[i];
+    }
+    vx /= this.n;
+    vy /= this.n;
+    const retain = Math.exp(-42 * dt);
+    for (let i = 0; i < this.n; i++) {
+      this.vx[i] = vx + (this.vx[i] - vx) * retain;
+      this.vy[i] = vy + (this.vy[i] - vy) * retain;
+    }
+  }
+
   endStep(dt: number, tuning: SoftBodyTuning): void {
     let sumVX = 0;
     let sumVY = 0;

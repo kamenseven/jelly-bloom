@@ -82,6 +82,12 @@ export class SoftGameController {
       this.tuning,
     );
     this.world.constrainBody = (body) => this.alignSupply(body);
+    this.world.hasVerticalConstraint = (body) => this.supply.includes(body);
+    this.world.constrainVelocity = (body) => {
+      if (this.supply.includes(body)) body.cancelVerticalDrift();
+    };
+    const floatingAcceleration = { x: 0, y: 0 };
+    this.world.bodyAcceleration = (body) => this.supply.includes(body) ? floatingAcceleration : undefined;
     this.currentLevel = getLevel(2);
     this.nextLevel = getLevel(2);
   }

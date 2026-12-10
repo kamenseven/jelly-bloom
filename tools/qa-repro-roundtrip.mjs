@@ -39,3 +39,27 @@ for (let i = 0; i < 180; i++) {
   assert.deepEqual(normalized(restored), normalized(source), `diverged on frame ${i}`);
 }
 console.log('Snapshot JSON round trip and 180 fixed-step frames matched, including shake and queued refills.');
+
+// A waiting ball may have accumulated vertical momentum in a v1 snapshot.
+// It must not carry that drift into the next collision or launch.
+const rail = create();
+const saved = normalized(rail);
+const waiting = saved.world.bodies[0];
+waiting.centerVY = 10.6967;
+waiting.vy.fill(10.6967);
+rail.restoreRepro(saved);
+for (let frame = 0; frame < 120; frame++) {
+  rail.update(1 / 60);
+  const { supply, world } = rail.captureRepro();
+  for (const ball of world.bodies.filter(body => supply.includes(body.id))) {
+    assert.ok(Math.abs(ball.centerVY) < 1e-5, 'waiting rail must cancel bulk vertical drift');
+    assert.ok(Math.abs(ball.centerY - 1.24) < 0.003);
+  }
+}
+const slot = rail.getSupplyState().find(s => s.level);
+assert.ok(rail.selectSlot(slot.index));
+rail.setAim(slot.x, slot.y + 4);
+assert.ok(rail.releaseLaunch());
+rail.update(1/60);
+const launched = rail.captureRepro().world.bodies.find(ball => ball.id === slot.id);
+assert.ok(launched.centerVY > 1, 'released balls retain downward launch velocity');

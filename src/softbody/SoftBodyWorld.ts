@@ -153,6 +153,8 @@ export class SoftBodyWorld {
   private recoveryPairs = new Map<number, RecoveryPair>();
   /** Optional position constraint for game-controlled bodies, applied before walls. */
   constrainBody?: (body: SoftBody) => void;
+  constrainVelocity?: (body: SoftBody) => void;
+  hasVerticalConstraint?: (body: SoftBody) => boolean;
   private stepPenetration = 0;
   private areaErrors: number[] = [];
   private pairBase = 100000;
@@ -269,6 +271,7 @@ export class SoftBodyWorld {
             (entry === 'right' && body.right <= this.bounds.right - margin)) {
           this.sideEntries.delete(body);
         }
+        this.constrainVelocity?.(body);
         const acceleration = this.bodyAcceleration?.(body);
         body.beginStep(subDt, this.tuning, acceleration?.x, acceleration?.y);
       }
@@ -329,10 +332,12 @@ export class SoftBodyWorld {
       this.solveBodyContactVelocities();
       for (const body of this.squeezedBodies) {
         body.limitSqueezeVelocity(SQUEEZE_TRANSFER_SPEED, this.blockedGapNormals.get(body));
+        body.dampSqueezedMembrane(subDt);
       }
 
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
+        this.constrainVelocity?.(body);
         body.endStep(subDt, this.tuning);
         this.sanitizeBody(body);
         this.areaErrors.push(body.areaError);
@@ -449,10 +454,13 @@ export class SoftBodyWorld {
         if (first.right + contactMargin < second.left || second.right + contactMargin < first.left ||
             first.bottom + contactMargin < second.top || second.bottom + contactMargin < first.top) continue;
         const key = this.pairKey(first, second);
-        if (this.recoveryPairs.has(key)) {
+        const lockedVertical = this.hasVerticalConstraint?.(first) || this.hasVerticalConstraint?.(second);
+        const existing = this.recoveryPairs.get(key);
+        if (existing && (!lockedVertical || Math.abs(existing.ny) < 1e-8 || existing.large)) {
           seen.add(key);
           continue;
         }
+        if (existing) this.recoveryPairs.delete(key);
         const dx = second.centerX - first.centerX;
         const dy = second.centerY - first.centerY;
         const distance = Math.hypot(dx, dy);
@@ -470,9 +478,15 @@ export class SoftBodyWorld {
           // Preserve the original concentric-body recovery for small balls.
           if (!containsPoint(first, second.centerX, second.centerY) &&
               !containsPoint(second, first.centerX, first.centerY)) continue;
-          const nx = distance > 1e-5 ? dx / distance : first.id < second.id ? 1 : -1;
-          const ny = distance > 1e-5 ? dy / distance : 0;
-          this.recoveryPairs.set(key, { a: first, b: second, nx, ny, large });
+          if (lockedVertical) {
+            const pair = { a: first, b: second, nx: 0, ny: 1, large: true };
+            this.chooseLargeRecoveryAxis(pair, dx, dy, distance);
+            this.recoveryPairs.set(key, pair);
+          } else {
+            const nx = distance > 1e-5 ? dx / distance : first.id < second.id ? 1 : -1;
+            const ny = distance > 1e-5 ? dy / distance : 0;
+            this.recoveryPairs.set(key, { a: first, b: second, nx, ny, large });
+          }
         }
         seen.add(key);
       }
@@ -500,6 +514,7 @@ export class SoftBodyWorld {
 
   /** Maximum rigid travel before worsening penetration against a container plane. */
   private wallTravel(body: SoftBody, dx: number, dy: number): number {
+    if (Math.abs(dy) > 1e-8 && this.hasVerticalConstraint?.(body)) return 0;
     const { left, right, floor, ceiling, chamfer = 0 } = this.bounds;
     const margin = this.tuning.wallMargin;
     const entry = this.sideEntries.get(body);
