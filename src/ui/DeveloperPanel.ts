@@ -51,6 +51,8 @@ export class DeveloperPanel {
   private readonly trigger = document.querySelector<HTMLElement>('.score-sum')!;
   private readonly panel = document.createElement('aside');
   private readonly status = document.createElement('p');
+  private readonly content = document.createElement('div');
+  private readonly minimize = document.createElement('button');
   private readonly refresh: (() => void)[] = [];
   private holding: { pointer: number; x: number; y: number; timer: number } | undefined;
 
@@ -66,10 +68,10 @@ export class DeveloperPanel {
     note.textContent = '再次长按「传统分」3 秒关闭。使用工具后，本局不计入纪录。';
     const actions = document.createElement('div');
     actions.className = 'developer-actions';
-    this.button(actions, '加入 256 / 1024 / 4096', () => {
+    this.button(actions, '随机加入 5 颗球', () => {
       if (!this.canToggle()) return;
       this.status.textContent = this.game.insertDeveloperSet()
-        ? '已加入三颗测试球，本局不计入纪录。'
+        ? '已加入五颗随机测试球，本局不计入纪录。'
         : '场内没有足够空间，未加入测试球。';
     });
     this.button(actions, '复制复现数据', () => { void this.copyRepro(); });
@@ -117,7 +119,16 @@ export class DeveloperPanel {
       details.append(row);
     }
     this.status.setAttribute('role', 'status');
-    this.panel.append(heading, note, actions, this.status, details);
+    this.minimize.type = 'button';
+    this.minimize.setAttribute('aria-controls', 'developerContent');
+    this.minimize.addEventListener('click', () => this.setMinimized(!this.content.hidden));
+    const header = document.createElement('header');
+    header.className = 'developer-header';
+    header.append(heading, this.minimize);
+    this.content.id = 'developerContent';
+    this.content.append(note, actions, this.status, details);
+    this.panel.append(header, this.content);
+    this.setMinimized(false);
     this.trigger.closest('.shell')!.append(this.panel);
     this.trigger.classList.add('developer-trigger');
     this.trigger.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -131,6 +142,7 @@ export class DeveloperPanel {
         if (this.panel.hidden) {
           this.refresh.forEach((update) => update());
           this.status.textContent = '';
+          this.setMinimized(false);
           this.panel.hidden = false;
           this.trigger.classList.add('developer-active');
         } else this.close();
@@ -158,6 +170,14 @@ export class DeveloperPanel {
     this.panel.hidden = true;
     this.trigger.classList.remove('developer-active');
     this.resetTuning();
+  }
+
+  private setMinimized(minimized: boolean): void {
+    this.content.hidden = minimized;
+    this.panel.classList.toggle('is-minimized', minimized);
+    this.minimize.textContent = minimized ? '展开' : '收起';
+    this.minimize.setAttribute('aria-expanded', String(!minimized));
+    this.panel.scrollTop = 0;
   }
 
   private async copyRepro(): Promise<void> {

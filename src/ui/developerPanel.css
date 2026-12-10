@@ -32,7 +32,21 @@
   box-shadow: 0 12px 36px #3f25464a;
   font: 13px/1.45 var(--font-body, sans-serif);
 }
+.developer-panel.is-minimized { width: max-content; max-width: calc(100% - 20px); padding: 4px; }
+.developer-panel.is-minimized h2 { display: none; }
+.developer-header {
+  position: sticky;
+  top: -12px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #fff9fd;
+}
 .developer-panel h2 { margin: 0; font-size: 17px; }
+.developer-header button { min-width: 44px; min-height: 36px; }
+.developer-panel.is-minimized .developer-header { position: static; }
 .developer-panel p { margin: 4px 0 8px; }
 .developer-panel p:empty { display: none; }
 .developer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }

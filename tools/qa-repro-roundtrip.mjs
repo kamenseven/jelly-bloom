@@ -18,7 +18,12 @@ const create = () => {
 };
 const source = create();
 source.tuning.gravity = 8;
+const count = source.world.bodies.length;
 assert.ok(source.insertDeveloperSet());
+const added = source.world.bodies.slice(count);
+assert.equal(added.length, 5);
+assert.equal(new Set(added.map(body => body.level.value)).size, 5);
+assert.ok(added.every(body => body.level.value >= 2 && body.level.value <= 4096));
 source.world.bumpers.left.progress = 0.7;
 for (let i = 0; i < 20; i++) source.update(1/60);
 const snapshot = JSON.parse(JSON.stringify(source.captureRepro()));

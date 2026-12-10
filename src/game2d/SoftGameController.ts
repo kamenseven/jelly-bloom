@@ -220,8 +220,11 @@ export class SoftGameController {
       radius: Math.max(body.radius, ...body.px.map((x, i) => Math.hypot(x - body.centerX, body.py[i] - body.centerY))),
     }));
     const placements: { level: JellyLevel; x: number; y: number }[] = [];
-    for (const value of [4096, 1024, 256]) {
-      const level = getLevel(value);
+    const pool = [...LEVELS, getLevel(4096)];
+    const levels = Array.from({ length: 5 }, () => pool.splice(Math.floor(this.random() * pool.length), 1)[0]);
+    // Place the largest first to leave usable gaps for the smaller test balls.
+    levels.sort((a, b) => b.radius - a.radius);
+    for (const level of levels) {
       const r = level.radius * 1.02;
       const minX = left + r + margin;
       const maxX = right - r - margin;
@@ -245,7 +248,7 @@ export class SoftGameController {
     }
     this.deps.score.markPractice();
     for (const { level, x, y } of placements) this.world.addBody(this.makeBall(level, x, y, 0, 0));
-    this.deps.score.highestLevel = Math.max(this.deps.score.highestLevel, 4096);
+    this.deps.score.highestLevel = Math.max(this.deps.score.highestLevel, ...levels.map(level => level.value));
     this.deps.hud.setMaxLevel(getLevel(this.deps.score.highestLevel));
     this.syncTraditional();
     return true;
