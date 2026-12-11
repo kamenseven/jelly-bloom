@@ -47,6 +47,7 @@ const CONTACT_BUDGET = 1600;
 const MAX_RECOVERY_PER_PASS = 0.045;
 const MAX_CONTACT_MASS_RATIO = 32;
 const LARGE_RECOVERY_RADIUS = 1.2;
+const MEDIUM_PAIR_RECOVERY_RADIUS = 0.95;
 const MAX_LARGE_RECOVERY_PASS = 0.18;
 const SMALL_CONTACT_RADIUS = 0.5;
 const SQUEEZE_RADIUS_RATIO = 2.5;
@@ -468,7 +469,8 @@ export class SoftBodyWorld {
         const dx = second.centerX - first.centerX;
         const dy = second.centerY - first.centerY;
         const distance = Math.hypot(dx, dy);
-        const large = Math.max(first.radius, second.radius) >= LARGE_RECOVERY_RADIUS;
+        const large = Math.max(first.radius, second.radius) >= LARGE_RECOVERY_RADIUS ||
+          Math.min(first.radius, second.radius) >= MEDIUM_PAIR_RECOVERY_RADIUS;
         if (large) {
           // Big, coarsely sampled membranes can cross with both centroids
           // outside. Test actual interior depth beyond the hash capture range.

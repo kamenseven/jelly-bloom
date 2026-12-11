@@ -69,6 +69,7 @@ function kinetic(bodies) {
 
 const quiet = { ...DEFAULT_TUNING, gravity: 0, pressureAccel: 0, liquidShapeGain: 0 };
 const cases = [
+  { name: '256/512 offset crossing near the floor', a: [256, -2.12, 4.99], b: [512, -0.92, 5.91], tuning: quiet },
   { name: 'wall-pinned horizontal overlap', a: [2048, -1.5, 4], b: [4096, 1.21, 4], tuning: quiet },
   { name: 'concentric near floor', a: [2048, 0, 5.15], b: [4096, 0, 5.15], tuning: quiet },
   { name: 'crossing with both centroids outside', a: [2048, -1.22, 3.85], b: [4096, 1.06, 4.05], tuning: quiet },
