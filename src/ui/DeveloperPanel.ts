@@ -113,7 +113,7 @@ export class DeveloperPanel {
       this.refresh.push(update);
       const help = document.createElement('small');
       help.id = `developer-help-${key}`;
-      help.textContent = meanings[key];
+      help.textContent = `${meanings[key]} 取值范围：${min} 至 ${max}；步长：${step}。`;
       input.setAttribute('aria-describedby', help.id);
       row.append(label, input, help);
       details.append(row);
