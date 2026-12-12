@@ -20,7 +20,7 @@ const { fixedStep } = DEFAULT_TUNING;
 
 function makeBody(world, id, value, x, y, vx = 0, vy = 0) {
   const level = getLevel(value);
-  const body = new SoftBody({ id, level, x, y, radius: level.radius, nodeCount: world.tuning.nodes, vx, vy }, world.tuning);
+  const body = new SoftBody({ id, level, x, y, radius: level.radius / Math.sqrt(0.8), nodeCount: world.tuning.nodes, vx, vy }, world.tuning);
   world.addBody(body);
   return body;
 }

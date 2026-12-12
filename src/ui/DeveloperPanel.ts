@@ -9,7 +9,7 @@ const fields = [
   ['stretchCompliance', '薄膜拉伸柔度', 0.000005, 0.0002, 0.000001],
   ['bendingCompliance', '薄膜弯曲柔度', 0.00005, 0.002, 0.00001],
   ['areaCompliance', '面积柔度', 0.0000001, 0.00001, 0.0000001],
-  ['bodyFriction', '球间摩擦', 0, 1, 0.01],
+  ['bodyFriction', '球间摩擦', 0, 6, 0.01],
   ['floorFriction', '地面摩擦', 0, 0.2, 0.01],
   ['sideFriction', '侧壁摩擦', 0, 0.6, 0.01],
   ['contactDamping', '接触阻尼', 0, 0.95, 0.01],

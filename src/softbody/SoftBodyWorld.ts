@@ -991,7 +991,7 @@ export class SoftBodyWorld {
       const slideVelocity = -relativeX * ny + relativeY * nx;
       // Give settled contacts more grip than sharp impacts. This avoids
       // converting a fast glancing hit into a large rotational kick.
-      const settling = Math.max(0, 1 - Math.hypot(relativeX, relativeY) / 1.25);
+      const settling = 1 / (1 + Math.hypot(relativeX, relativeY));
       const frictionLimit = this.tuning.bodyFriction * settling * impulse;
       const friction = Math.max(-frictionLimit, Math.min(frictionLimit, -slideVelocity / effectiveInvMass));
       const ix = nx * impulse - ny * friction;

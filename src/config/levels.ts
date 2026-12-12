@@ -141,7 +141,7 @@ const BASE_LEVELS: Omit<JellyLevel, 'value'>[] = [
 const LEVEL_AREA_GROWTH = 1.4;
 const LEVEL_RADIUS_GROWTH = Math.sqrt(LEVEL_AREA_GROWTH);
 export function radiusForLevelIndex(index: number): number {
-  return 0.30 * LEVEL_RADIUS_GROWTH ** index;
+  return 0.30 * Math.sqrt(0.8) * LEVEL_RADIUS_GROWTH ** index;
 }
 
 function vivid(hex: string, factor: number): string {

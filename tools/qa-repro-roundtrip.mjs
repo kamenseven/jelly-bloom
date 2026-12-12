@@ -50,22 +50,12 @@ waiting.centerVY = 10.6967;
 waiting.vy.fill(10.6967);
 rail.restoreRepro(saved);
 rail.refillAt.fill(Infinity);
-let movedWithinBand = false;
 for (let frame = 0; frame < 120; frame++) {
   rail.update(1 / 60);
   const ball = rail.world.bodies[0];
-  assert.ok(ball.centerY >= 0.94 - 1e-5 && ball.centerY <= 1.54 + 1e-5);
-  movedWithinBand ||= ball.centerY > 1.25 && ball.centerY < 1.53 && ball.centerVY > 0;
+  assert.ok(Math.abs(ball.centerY - 1.24) < 1e-5);
+  assert.ok(Math.abs(ball.centerVY) < 1e-5);
 }
-assert.ok(movedWithinBand, 'waiting balls can move vertically before the air wall stops them');
-const waitingBody = rail.world.bodies[0];
-assert.ok(Math.abs(waitingBody.centerY - 1.54) < 0.002 && Math.abs(waitingBody.centerVY) < 0.002, `lower wall: y=${waitingBody.centerY}, vy=${waitingBody.centerVY}`);
-waitingBody.applyImpulse(0, -2);
-for (let frame = 0; frame < 60; frame++) {
-  rail.update(1 / 60);
-  assert.ok(waitingBody.centerY >= 0.94 - 1e-5 && waitingBody.centerY <= 1.54 + 1e-5);
-}
-assert.ok(Math.abs(waitingBody.centerY - 0.94) < 0.002 && Math.abs(waitingBody.centerVY) < 0.002, `upper wall: y=${waitingBody.centerY}, vy=${waitingBody.centerVY}`);
 const slot = rail.getSupplyState().find(s => s.level);
 assert.ok(rail.selectSlot(slot.index));
 rail.setAim(slot.x, slot.y + 4);

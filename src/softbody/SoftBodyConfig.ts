@@ -50,7 +50,7 @@ export const DEFAULT_TUNING: SoftBodyTuning = {
   airDamping: 0.009,
   wallDamping: 0.16,
   contactDamping: 0.6,
-  bodyFriction: 0.25,
+  bodyFriction: 4,
   floorFriction: 0,
   sideFriction: 0.12,
   maxNodeSpeed: 30,

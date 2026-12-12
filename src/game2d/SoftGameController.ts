@@ -23,10 +23,7 @@ export interface SoftControllerDeps {
 }
 
 const SUPPLY_Y = 1.24;
-const SUPPLY_Y_RANGE = {
-  min: SUPPLY_Y - getLevel(2).radius,
-  max: SUPPLY_Y + getLevel(2).radius,
-};
+const SUPPLY_Y_RANGE = { min: SUPPLY_Y, max: SUPPLY_Y };
 const SUPPLY_ENTRY_SPEED = 2.4;
 const SUPPLY_ENTRY_INTERVAL = 0.5;
 const SUPPLY_CENTER_SPEED = 0.4;
@@ -93,8 +90,8 @@ export class SoftGameController {
     this.world.verticalCenterRange = (body) => this.supply.includes(body) ? SUPPLY_Y_RANGE : undefined;
     this.world.constrainVelocity = (body) => {
       if (!this.supply.includes(body)) return;
-      if (body.centerY <= SUPPLY_Y_RANGE.min + 1e-6) body.cancelOutwardVerticalDrift(-1);
-      else if (body.centerY >= SUPPLY_Y_RANGE.max - 1e-6) body.cancelOutwardVerticalDrift(1);
+      body.cancelOutwardVerticalDrift(-1);
+      body.cancelOutwardVerticalDrift(1);
     };
     const floatingAcceleration = { x: 0, y: 0 };
     this.world.bodyAcceleration = (body, dt, entering) => {
@@ -301,8 +298,21 @@ export class SoftGameController {
       if (slot < 0 || this.refillAt[i] < this.refillAt[slot]) slot = i;
     }
     if (slot < 0) return;
-    const side = this.entrySide;
-    if (this.time + 1e-9 < this.nextSideEntryAt[side]) return;
+    const { left, right } = this.world.bounds;
+    let leftClearance = Infinity;
+    let rightClearance = Infinity;
+    for (const existing of this.supply) {
+      if (!existing || existing.left < left || existing.right > right) continue;
+      leftClearance = Math.min(leftClearance, Math.max(0, existing.left - left));
+      rightClearance = Math.min(rightClearance, Math.max(0, right - existing.right));
+    }
+    const preferred = leftClearance === rightClearance ? this.entrySide : leftClearance > rightClearance ? 'left' : 'right';
+    const other = preferred === 'left' ? 'right' : 'left';
+    if (!this.trySupplyEntry(slot, preferred)) this.trySupplyEntry(slot, other);
+  }
+
+  private trySupplyEntry(slot: number, side: 'left' | 'right'): boolean {
+    if (this.time + 1e-9 < this.nextSideEntryAt[side]) return false;
     const direction = side === 'left' ? 1 : -1;
     const wall = side === 'left' ? this.world.bounds.left : this.world.bounds.right;
     let neighborLevel: number | undefined;
@@ -328,7 +338,7 @@ export class SoftGameController {
           existing.left > Math.max(x, approach) + entryReach ||
           existing.bottom < SUPPLY_Y - entryReach || existing.top > SUPPLY_Y + entryReach) continue;
       this.randomState = randomState;
-      return;
+      return false;
     }
     const body = this.makeBall(level, x, SUPPLY_Y, direction * SUPPLY_ENTRY_SPEED, 0);
     this.supply[slot] = body;
@@ -336,6 +346,7 @@ export class SoftGameController {
     this.nextSideEntryAt[side] = this.time + SUPPLY_SIDE_INTERVAL;
     this.entrySide = side === 'left' ? 'right' : 'left';
     this.nextEntryAt = this.time + SUPPLY_ENTRY_INTERVAL;
+    return true;
   }
 
   private alignSupply(body: SoftBody): void {

@@ -45,7 +45,7 @@ function dropBetween(gap) {
   return ball.centerY;
 }
 
-const narrow = dropBetween(0.45);
+const narrow = dropBetween(0.4);
 const open = dropBetween(0.75);
 console.log({ narrow, open });
 assert.ok(narrow < 4, 'small ball must stay on the approach side of a narrow throat');
