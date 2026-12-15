@@ -46,8 +46,6 @@ interface ContactScratch {
 const CONTACT_BUDGET = 1600;
 const MAX_RECOVERY_PER_PASS = 0.045;
 const MAX_CONTACT_MASS_RATIO = 32;
-const LARGE_RECOVERY_RADIUS = 1.2;
-const MEDIUM_PAIR_RECOVERY_RADIUS = 0.95;
 const MAX_LARGE_RECOVERY_PASS = 0.18;
 const SMALL_CONTACT_RADIUS = 0.5;
 const SQUEEZE_RADIUS_RATIO = 2.5;
@@ -61,19 +59,11 @@ function isSqueezePair(small: SoftBody, large: SoftBody): boolean {
 function squeezeSkin(a: SoftBody, b: SoftBody): number {
   return isSqueezePair(a, b) || isSqueezePair(b, a) ? SQUEEZE_CONTACT_SKIN : 0;
 }
-const DIAGONAL = Math.SQRT1_2;
-const RECOVERY_AXES: ReadonlyArray<readonly [number, number]> = [
-  [0, 1], [0, -1], [1, 0], [-1, 0],
-  [DIAGONAL, DIAGONAL], [-DIAGONAL, -DIAGONAL],
-  [DIAGONAL, -DIAGONAL], [-DIAGONAL, DIAGONAL],
-];
-
 interface RecoveryPair {
   a: SoftBody;
   b: SoftBody;
   nx: number;
   ny: number;
-  large: boolean;
   active?: boolean;
 }
 
@@ -95,6 +85,33 @@ function containsPoint(body: SoftBody, x: number, y: number): boolean {
     }
   }
   return inside;
+}
+
+/** Monotone-chain hull of the live membrane, returned as body node indices. */
+function convexHullIndices(body: SoftBody): number[] {
+  const order = Array.from({ length: body.n }, (_, i) => i).sort((a, b) => {
+    const dx = body.px[a] - body.px[b];
+    return dx !== 0 ? dx : body.py[a] - body.py[b];
+  });
+  const cross = (o: number, a: number, b: number): number =>
+    (body.px[a] - body.px[o]) * (body.py[b] - body.py[o]) -
+    (body.py[a] - body.py[o]) * (body.px[b] - body.px[o]);
+  const lower: number[] = [];
+  for (const index of order) {
+    while (lower.length >= 2 &&
+      cross(lower[lower.length - 2], lower[lower.length - 1], index) <= 0) lower.pop();
+    lower.push(index);
+  }
+  const upper: number[] = [];
+  for (let k = order.length - 1; k >= 0; k--) {
+    const index = order[k];
+    while (upper.length >= 2 &&
+      cross(upper[upper.length - 2], upper[upper.length - 1], index) <= 0) upper.pop();
+    upper.push(index);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.length ? lower.concat(upper) : order;
 }
 
 /**
@@ -157,6 +174,8 @@ export class SoftBodyWorld {
   constrainBody?: (body: SoftBody) => void;
   constrainVelocity?: (body: SoftBody) => void;
   verticalCenterRange?: (body: SoftBody) => { min: number; max: number } | undefined;
+  /** Return false for driven objects (for example waiting supply balls) that must stay responsive. */
+  canSleep?: (body: SoftBody) => boolean;
   private stepPenetration = 0;
   private areaErrors: number[] = [];
   private pairBase = 100000;
@@ -240,6 +259,91 @@ export class SoftBodyWorld {
     return this.touchingPairs.has(this.pairKey(a, b));
   }
 
+  /** Wake resting bodies that an awake neighbour can reach this substep. */
+  private wakeSleepingBodies(subDt: number): void {
+    if (this.canSleep) {
+      for (const body of this.bodies) {
+        if (body.sleeping && !this.canSleep(body)) body.wake();
+      }
+    }
+    const skin = this.tuning.contactMargin + 0.02;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let a = 0; a < this.bodies.length; a++) {
+        const first = this.bodies[a];
+        if (first.merging) continue;
+        for (let b = a + 1; b < this.bodies.length; b++) {
+          const second = this.bodies[b];
+          if (second.merging || first.sleeping === second.sleeping) continue;
+          const awake = first.sleeping ? second : first;
+          const sleeper = first.sleeping ? first : second;
+          const reach = skin + awake.maxNodeSpeed * subDt;
+          if (awake.right + reach < sleeper.left || awake.left - reach > sleeper.right ||
+              awake.bottom + reach < sleeper.top || awake.top - reach > sleeper.bottom) continue;
+          // A proximity wake must reset the timer. Otherwise the body wakes
+          // for one substep and immediately falls asleep again, producing a
+          // sleep/wake flicker that can destabilise a resting pile.
+          sleeper.wake();
+          changed = true;
+        }
+      }
+    }
+  }
+
+  wakeAll(): void {
+    for (const body of this.bodies) body.wake();
+  }
+
+  /**
+   * Sleep whole contact components together. Sleeping one body of a resting
+   * cluster while a neighbour is still awake makes it wake and re-sleep every
+   * substep, freezing support intermittently and destabilising the pile.
+   */
+  private updateSleepClusters(): void {
+    const count = this.bodies.length;
+    const parent = Array.from({ length: count }, (_, i) => i);
+    const find = (x: number): number => {
+      let root = x;
+      while (parent[root] !== root) root = parent[root];
+      while (parent[x] !== x) {
+        const next = parent[x];
+        parent[x] = root;
+        x = next;
+      }
+      return root;
+    };
+    const union = (a: number, b: number): void => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[rb] = ra;
+    };
+    const skin = this.tuning.contactMargin + 0.03;
+    for (let a = 0; a < count; a++) {
+      const first = this.bodies[a];
+      if (first.merging) continue;
+      for (let b = a + 1; b < count; b++) {
+        const second = this.bodies[b];
+        if (second.merging) continue;
+        if (first.right + skin < second.left || second.right + skin < first.left ||
+            first.bottom + skin < second.top || second.bottom + skin < first.top) continue;
+        union(a, b);
+      }
+    }
+    const ready = new Map<number, boolean>();
+    for (let i = 0; i < count; i++) {
+      const body = this.bodies[i];
+      if (body.merging) continue;
+      const root = find(i);
+      const calm = body.sleepTimer > 0.65 && (this.canSleep?.(body) ?? true);
+      ready.set(root, (ready.get(root) ?? true) && calm);
+    }
+    for (let i = 0; i < count; i++) {
+      const body = this.bodies[i];
+      body.sleeping = !body.merging && (ready.get(find(i)) ?? false);
+    }
+  }
+
   /**
    * One fixed physics step. Public callers own the fixed-step accumulator so
    * gameplay and lab clocks behave identically.
@@ -264,8 +368,11 @@ export class SoftBodyWorld {
       this.bumperContactSpeeds = { left: 0, right: 0 };
       this.squeezedBodies.clear();
       this.blockedGapNormals.clear();
+      this.wakeSleepingBodies(subDt);
+      for (const body of this.bodies) if (body.sleeping) body.freezeForSleep();
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
+        if (body.sleeping) continue;
         body.touched = false;
         const entry = this.sideEntries.get(body);
         const margin = this.tuning.wallMargin;
@@ -283,7 +390,7 @@ export class SoftBodyWorld {
 
       const detectStart = performance.now();
       this.findRecoveryPairs();
-      this.solveLargeBodyRecovery();
+      this.solveLargeBodyRecovery(true);
       this.buildBroadphaseAndContacts();
       detectMs += performance.now() - detectStart;
       candidateEdges += this.edgeHash.packedBodies.length;
@@ -301,7 +408,7 @@ export class SoftBodyWorld {
       for (let iter = 0; iter < activeIterations; iter++) {
         for (let b = 0; b < this.bodies.length; b++) {
           const body = this.bodies[b];
-          if (body.merging) continue;
+          if (body.merging || body.sleeping) continue;
           body.solveStretch(subDt, this.tuning);
           body.solveBending(subDt, this.tuning);
           body.solveArea(subDt, this.tuning);
@@ -313,16 +420,17 @@ export class SoftBodyWorld {
         wallMs += performance.now() - wallStart;
 
         this.solveBodyContacts();
+        this.solveLargeBodyRecovery(false);
         this.solveBumpers();
 
         for (let b = 0; b < this.bodies.length; b++) {
           const body = this.bodies[b];
-          if (!body.merging) body.solveSelfCollision(this.tuning);
+          if (!body.merging && !body.sleeping) body.solveSelfCollision(this.tuning);
         }
       }
       if (this.constrainBody) {
         for (const body of this.bodies) {
-          if (!body.merging) this.constrainBody(body);
+          if (!body.merging && !body.sleeping) this.constrainBody(body);
         }
       }
       this.solveWalls();
@@ -333,7 +441,9 @@ export class SoftBodyWorld {
       // overlap that triggered the first contact correction.
       this.measureResidualPenetration();
       bodyContacts = Math.max(bodyContacts, this.touchingPairs.size);
-      for (const body of this.bodies) body.reconstructVelocities(subDt, this.tuning);
+      for (const body of this.bodies) {
+        if (!body.sleeping) body.reconstructVelocities(subDt, this.tuning);
+      }
       this.solveBodyContactVelocities();
       for (const body of this.squeezedBodies) {
         body.limitSqueezeVelocity(SQUEEZE_TRANSFER_SPEED, this.blockedGapNormals.get(body));
@@ -342,11 +452,13 @@ export class SoftBodyWorld {
 
       for (let b = 0; b < this.bodies.length; b++) {
         const body = this.bodies[b];
+        if (body.sleeping) continue;
         this.constrainVelocity?.(body);
         body.endStep(subDt, this.tuning);
         this.sanitizeBody(body);
         this.areaErrors.push(body.areaError);
       }
+      this.updateSleepClusters();
     }
 
     this.stats.stepMs = performance.now() - t0;
@@ -377,14 +489,15 @@ export class SoftBodyWorld {
 
   /** Keep the small ball on its approach side of a narrow two-ball throat. */
   private solveNarrowGaps(): void {
-    const largeBalls = this.bodies.filter((body) => !body.merging && body.radius >= SMALL_CONTACT_RADIUS * 1.5);
+    const largeBalls = this.bodies.filter((body) => !body.merging && !body.sleeping &&
+      body.radius >= SMALL_CONTACT_RADIUS * 1.5);
     if (largeBalls.length < 2) return;
     for (const large of largeBalls) {
       large.updateCenter();
       large.updateBounds();
     }
     for (const ball of this.bodies) {
-      if (ball.merging || ball.radius > SMALL_CONTACT_RADIUS) continue;
+      if (ball.merging || ball.sleeping || ball.radius > SMALL_CONTACT_RADIUS) continue;
       ball.updateCenter();
       ball.updateBounds();
       const reach = ball.radius * 1.8;
@@ -450,49 +563,35 @@ export class SoftBodyWorld {
   private findRecoveryPairs(): void {
     const seen = new Set<number>();
     const { contactMargin } = this.tuning;
+    const deepDepth = Math.max(0.13, contactMargin * 2.5);
     for (let a = 0; a < this.bodies.length; a++) {
       const first = this.bodies[a];
-      if (first.merging) continue;
+      if (first.merging || first.sleeping) continue;
       for (let b = a + 1; b < this.bodies.length; b++) {
         const second = this.bodies[b];
-        if (second.merging) continue;
+        if (second.merging || second.sleeping) continue;
         if (first.right + contactMargin < second.left || second.right + contactMargin < first.left ||
             first.bottom + contactMargin < second.top || second.bottom + contactMargin < first.top) continue;
         const key = this.pairKey(first, second);
-        const lockedVertical = this.verticalCenterRange?.(first) || this.verticalCenterRange?.(second);
-        const existing = this.recoveryPairs.get(key);
-        if (existing && (!lockedVertical || Math.abs(existing.ny) < 1e-8 || existing.large)) {
-          seen.add(key);
-          continue;
-        }
-        if (existing) this.recoveryPairs.delete(key);
-        const dx = second.centerX - first.centerX;
-        const dy = second.centerY - first.centerY;
-        const distance = Math.hypot(dx, dy);
-        const large = Math.max(first.radius, second.radius) >= LARGE_RECOVERY_RADIUS ||
-          Math.min(first.radius, second.radius) >= MEDIUM_PAIR_RECOVERY_RADIUS;
-        if (large) {
-          // Big, coarsely sampled membranes can cross with both centroids
-          // outside. Test actual interior depth beyond the hash capture range.
-          const depth = Math.max(0.13, contactMargin * 2.5);
-          if (!this.hasDeepNode(first, second, depth) && !this.hasDeepNode(second, first, depth)) continue;
-          const pair = { a: first, b: second, nx: 0, ny: 1, large };
-          this.chooseLargeRecoveryAxis(pair, dx, dy, distance);
-          this.recoveryPairs.set(key, pair);
-        } else {
-          if (distance > 0.68 * (first.radius + second.radius)) continue;
-          // Preserve the original concentric-body recovery for small balls.
-          if (!containsPoint(first, second.centerX, second.centerY) &&
-              !containsPoint(second, first.centerX, first.centerY)) continue;
-          if (lockedVertical) {
-            const pair = { a: first, b: second, nx: 0, ny: 1, large: true };
-            this.chooseLargeRecoveryAxis(pair, dx, dy, distance);
-            this.recoveryPairs.set(key, pair);
-          } else {
-            const nx = distance > 1e-5 ? dx / distance : first.id < second.id ? 1 : -1;
-            const ny = distance > 1e-5 ? dy / distance : 0;
-            this.recoveryPairs.set(key, { a: first, b: second, nx, ny, large });
+
+        let pair = this.recoveryPairs.get(key);
+        if (!pair) {
+          // A pair needs deep recovery when a centre is contained or a vertex
+          // is meaningfully inside the other membrane. Shallow rim overlaps
+          // stay with the ordinary contact solver; treating every graze as a
+          // deep overlap made crowded piles fight themselves.
+          let overlaps = containsPoint(first, second.centerX, second.centerY) ||
+            containsPoint(second, first.centerX, first.centerY);
+          if (!overlaps) {
+            overlaps = this.hasDeepNode(first, second, deepDepth) ||
+              this.hasDeepNode(second, first, deepDepth);
           }
+          if (!overlaps) continue;
+          const dx = second.centerX - first.centerX;
+          const dy = second.centerY - first.centerY;
+          pair = { a: first, b: second, nx: 0, ny: 1 };
+          this.chooseLargeRecoveryAxis(pair, dx, dy, Math.hypot(dx, dy));
+          this.recoveryPairs.set(key, pair);
         }
         seen.add(key);
       }
@@ -519,7 +618,8 @@ export class SoftBodyWorld {
   }
 
   /** Maximum rigid travel before worsening penetration against a container plane. */
-  private wallTravel(body: SoftBody, dx: number, dy: number): number {
+  private wallTravel(body: SoftBody, dx: number, dy: number,
+    extents?: { minDiff: number; maxSum: number }): number {
     const { left, right, floor, ceiling, chamfer = 0 } = this.bounds;
     const margin = this.tuning.wallMargin;
     const entry = this.sideEntries.get(body);
@@ -534,60 +634,152 @@ export class SoftBodyWorld {
     if (dy > 1e-8) travel = Math.min(travel, (floor - margin - body.bottom) / dy);
     if (dy < -1e-8 && ceiling !== undefined) travel = Math.min(travel, (body.top - ceiling - margin) / -dy);
     if (chamfer > 0 && (dy - dx > 1e-8 || dy + dx > 1e-8)) {
-      for (let i = 0; i < body.n; i++) {
-        if (dy - dx > 1e-8) {
-          travel = Math.min(travel, (body.px[i] - body.py[i] - left - chamfer + floor) / (dy - dx));
-        }
-        if (dy + dx > 1e-8) {
-          travel = Math.min(travel, (right - chamfer + floor - body.px[i] - body.py[i]) / (dy + dx));
+      let minDiff = extents?.minDiff;
+      let maxSum = extents?.maxSum;
+      if (minDiff === undefined || maxSum === undefined) {
+        minDiff = Infinity;
+        maxSum = -Infinity;
+        for (let i = 0; i < body.n; i++) {
+          const diff = body.px[i] - body.py[i];
+          const sum = body.px[i] + body.py[i];
+          if (diff < minDiff) minDiff = diff;
+          if (sum > maxSum) maxSum = sum;
         }
       }
+      if (dy - dx > 1e-8) travel = Math.min(travel, (minDiff - left - chamfer + floor) / (dy - dx));
+      if (dy + dx > 1e-8) travel = Math.min(travel, (right - chamfer + floor - maxSum) / (dy + dx));
     }
     return Math.max(0, travel);
   }
 
-  private chooseLargeRecoveryAxis(pair: RecoveryPair, dx: number, dy: number, distance: number): void {
+  /** Returns true once the hulls have a contact-safe gap and the pair can retire. */
+  private chooseLargeRecoveryAxis(pair: RecoveryPair, dx: number, dy: number, distance: number): boolean {
     let best = Infinity;
     const { a, b } = pair;
-    // Prefer the shortest feasible exit. In a tight pile keep the best
-    // achievable direction, and let membrane constraints make more room.
-    for (let i = distance > 1e-5 ? -1 : 0; i < RECOVERY_AXES.length; i++) {
-      const [nx, ny] = i < 0 ? [dx / distance, dy / distance] : RECOVERY_AXES[i];
-      const depth = projectionDepth(a, b, nx, ny) + this.tuning.contactMargin;
-      const available = this.wallTravel(a, -nx, -ny) + this.wallTravel(b, nx, ny);
-      const score = depth + 6 * Math.max(0, depth - available);
-      if (score < best - 1e-5) {
-        best = score;
-        pair.nx = nx;
-        pair.ny = ny;
+    const hullA = convexHullIndices(a);
+    const hullB = convexHullIndices(b);
+    const margin = this.tuning.contactMargin;
+    const separationSlack = 0.03;
+    const extents = (body: SoftBody): { minDiff: number; maxSum: number } => {
+      let minDiff = Infinity;
+      let maxSum = -Infinity;
+      for (let i = 0; i < body.n; i++) {
+        const diff = body.px[i] - body.py[i];
+        const sum = body.px[i] + body.py[i];
+        if (diff < minDiff) minDiff = diff;
+        if (sum > maxSum) maxSum = sum;
+      }
+      return { minDiff, maxSum };
+    };
+    const extA = extents(a);
+    const extB = extents(b);
+    let separated = false;
+    const consider = (nx: number, ny: number): void => {
+      if (separated) return;
+      let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+      for (const i of hullA) {
+        const p = a.px[i] * nx + a.py[i] * ny;
+        if (p < minA) minA = p;
+        if (p > maxA) maxA = p;
+      }
+      for (const i of hullB) {
+        const p = b.px[i] * nx + b.py[i] * ny;
+        if (p < minB) minB = p;
+        if (p > maxB) maxB = p;
+      }
+      const depthAB = maxA - minB + margin;
+      const depthBA = maxB - minA + margin;
+      // Either direction showing a contact-safe gap means the hulls no longer
+      // overlap. Retire only after that clearance so ordinary node contacts do
+      // not immediately re-deform the membranes on the following substep.
+      if (depthAB <= -separationSlack || depthBA <= -separationSlack) {
+        separated = true;
+        return;
+      }
+      if (depthAB > 1e-5) {
+        const available = this.wallTravel(a, -nx, -ny, extA) + this.wallTravel(b, nx, ny, extB);
+        if (available > 1e-6) {
+          const score = depthAB + 6 * Math.max(0, depthAB - available);
+          if (score < best - 1e-5) {
+            best = score;
+            pair.nx = nx;
+            pair.ny = ny;
+          }
+        }
+      }
+      if (depthBA > 1e-5) {
+        const available = this.wallTravel(a, nx, ny, extA) + this.wallTravel(b, -nx, -ny, extB);
+        if (available > 1e-6) {
+          const score = depthBA + 6 * Math.max(0, depthBA - available);
+          if (score < best - 1e-5) {
+            best = score;
+            pair.nx = -nx;
+            pair.ny = -ny;
+          }
+        }
+      }
+    };
+
+    for (const [body, hull] of [[a, hullA], [b, hullB]] as const) {
+      for (let i = 0; i < hull.length; i += 2) {
+        const j = (i + 1) % hull.length;
+        const ex = body.px[hull[j]] - body.px[hull[i]];
+        const ey = body.py[hull[j]] - body.py[hull[i]];
+        const length = Math.hypot(ex, ey);
+        if (length > 1e-8) {
+          consider(ey / length, -ex / length);
+          if (separated) return true;
+        }
       }
     }
+    if (distance > 1e-5) {
+      consider(dx / distance, dy / distance);
+      if (separated) return true;
+    }
+    if (best === Infinity) {
+      if (distance > 1e-5) {
+        pair.nx = dx / distance;
+        pair.ny = dy / distance;
+      } else {
+        pair.nx = 1;
+        pair.ny = 0;
+      }
+    }
+    return separated;
   }
 
-  private solveLargeBodyRecovery(): void {
+  private solveLargeBodyRecovery(refreshAxes = true): void {
     for (const [key, pair] of this.recoveryPairs) {
-      if (!pair.large) continue;
-      const { a, b, nx, ny } = pair;
-      const depth = projectionDepth(a, b, nx, ny);
-      const margin = this.tuning.contactMargin;
-      if (depth <= -margin + 1e-5) {
+      const { a, b } = pair;
+      // Do not let a deeply overlapping pair fall asleep before its hulls
+      // have cleared; sleeping would freeze the unresolved penetration.
+      a.sleeping = false;
+      b.sleeping = false;
+      a.sleepTimer = 0;
+      b.sleepTimer = 0;
+      if ((refreshAxes || pair.active === false) &&
+          this.chooseLargeRecoveryAxis(pair, b.centerX - a.centerX, b.centerY - a.centerY,
+            Math.hypot(b.centerX - a.centerX, b.centerY - a.centerY))) {
         this.recoveryPairs.delete(key);
         continue;
       }
-      // A recovery takes several fixed steps but does not depend on solver
-      // iteration count. Transfer unused travel from a wall-pinned body.
-      const cap = squeezeSkin(a, b) > 0 ? 0.035 : Math.max(0.12, Math.min(MAX_LARGE_RECOVERY_PASS, Math.min(a.radius, b.radius) * 0.28));
+      const { nx, ny } = pair;
+      const depth = projectionDepth(a, b, nx, ny);
+      const margin = this.tuning.contactMargin;
+      // Retire only once the hulls have a small clearance. The extra gap
+      // prevents ordinary node contacts from re-deforming the pair immediately.
+      if (depth <= -(margin + 0.03)) {
+        this.recoveryPairs.delete(key);
+        continue;
+      }
+      // Separation is a position projection: ppx moves with px so recovery
+      // does not inject velocity. A cap keeps each pass bounded and smooth.
+      const cap = squeezeSkin(a, b) > 0 ? 0.035 : Math.max(0.045, Math.min(MAX_LARGE_RECOVERY_PASS, Math.min(a.radius, b.radius) * 0.28));
       const travelA = this.wallTravel(a, -nx, -ny);
       const travelB = this.wallTravel(b, nx, ny);
       const correction = Math.min(cap, depth + margin, travelA + travelB);
       pair.active = correction > 1e-5;
-      if (!pair.active) {
-        // Avoid holding a rigid pair indefinitely if another constraint has
-        // blocked the original exit. Re-evaluate using current geometry.
-        const dx = b.centerX - a.centerX;
-        const dy = b.centerY - a.centerY;
-        this.chooseLargeRecoveryAxis(pair, dx, dy, Math.hypot(dx, dy));
-      } else {
+      if (pair.active) {
         const weightA = Math.max(1 / (1 + MAX_CONTACT_MASS_RATIO), Math.min(
           MAX_CONTACT_MASS_RATIO / (1 + MAX_CONTACT_MASS_RATIO), a.inverseMass / (a.inverseMass + b.inverseMass),
         ));
@@ -610,7 +802,7 @@ export class SoftBodyWorld {
 
     for (let b = 0; b < count; b++) {
       const body = this.bodies[b];
-      if (body.merging) continue;
+      if (body.merging || body.sleeping) continue;
       const n = body.n;
       for (let e = 0; e < n; e++) {
         const j = (e + 1) % n;
@@ -634,7 +826,7 @@ export class SoftBodyWorld {
     // Keep every node on the small bodies most likely to slip through gaps.
     for (let b = 0; b < count; b++) {
       const body = this.bodies[b];
-      if (body.merging) continue;
+      if (body.merging || body.sleeping) continue;
       const nodeStride = count >= 20 && body.radius > SMALL_CONTACT_RADIUS ? 2 : 1;
       for (let i = 0; i < body.n; i += nodeStride) {
         const list = this.edgeHash.query(body.px[i], body.py[i]);
@@ -648,7 +840,7 @@ export class SoftBodyWorld {
           const eb = packed >> 6;
           if (eb === b) continue;
           const other = this.bodies[eb];
-          if (!other || other.merging) continue;
+          if (!other || other.merging || other.sleeping) continue;
           const edge = packed & 63;
           const j = (edge + 1) % other.n;
           closestOnSegment(
@@ -670,7 +862,7 @@ export class SoftBodyWorld {
           const other = this.bodies[eb];
           const key = this.pairKey(body, other);
           const recovery = this.recoveryPairs.get(key);
-          if (recovery && (!recovery.large || recovery.active)) continue;
+          if (recovery?.active) continue;
           const edge = this.nearestEdge[eb];
           const signed = this.readBodyContact(body, i, other, edge);
           if (signed > detectionMargin + squeezeSkin(body, other)) continue;
@@ -698,7 +890,7 @@ export class SoftBodyWorld {
     const margin = this.tuning.wallMargin;
     for (let b = 0; b < this.bodies.length; b++) {
       const body = this.bodies[b];
-      if (body.merging) continue;
+      if (body.merging || body.sleeping) continue;
       for (let i = 0; i < body.n; i++) {
         let pen = 0;
         let side = false;
@@ -879,34 +1071,7 @@ export class SoftBodyWorld {
     return signed;
   }
 
-  private solveBodyRecovery(): void {
-    if (!this.recoveryPairs.size) return;
-    const margin = this.tuning.contactMargin;
-    for (const [key, { a, b, nx, ny, large }] of this.recoveryPairs) {
-      if (large) continue;
-      const correction = Math.min(MAX_RECOVERY_PER_PASS, projectionDepth(a, b, nx, ny) + margin);
-      if (correction <= 1e-6) {
-        this.recoveryPairs.delete(key);
-        continue;
-      }
-      let invA = a.inverseMass;
-      let invB = b.inverseMass;
-      if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
-      else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
-      const invSum = invA + invB;
-      const moveA = correction * invA / invSum;
-      const moveB = correction * invB / invSum;
-      for (let i = 0; i < a.n; i++) a.correctBodyContact(i, -nx * moveA, -ny * moveA);
-      for (let i = 0; i < b.n; i++) b.correctBodyContact(i, nx * moveB, ny * moveB);
-      this.markSqueeze(a, b);
-      a.touched = true;
-      b.touched = true;
-      this.touchingPairs.add(key);
-    }
-  }
-
   private solveBodyContacts(): void {
-    this.solveBodyRecovery();
     const margin = this.tuning.contactMargin;
     for (let ci = 0; ci < this.contactCount; ci++) {
       const a = this.bodies[this.nodeBody[ci]];
@@ -936,22 +1101,18 @@ export class SoftBodyWorld {
   private solveBodyContactVelocities(): void {
     // Stop the bulk closing motion of deeply intersecting pairs while leaving
     // tangential motion and each body's deformation velocity intact.
-    for (const { a, b, nx, ny, large, active } of this.recoveryPairs.values()) {
-      if (large && !active) continue;
+    for (const { a, b, nx, ny, active } of this.recoveryPairs.values()) {
+      if (!active) continue;
       let speedA = 0;
       let speedB = 0;
       for (let i = 0; i < a.n; i++) speedA += a.vx[i] * nx + a.vy[i] * ny;
       for (let i = 0; i < b.n; i++) speedB += b.vx[i] * nx + b.vy[i] * ny;
       const closing = speedA / a.n - speedB / b.n;
       if (closing <= 0) continue;
-      let invA = a.inverseMass;
-      let invB = b.inverseMass;
       // A bulk impulse with the actual masses conserves momentum and cannot
-      // add kinetic energy. Leave the legacy small-pair response as it was.
-      if (!large) {
-        if (invA > invB * MAX_CONTACT_MASS_RATIO) invA = invB * MAX_CONTACT_MASS_RATIO;
-        else if (invB > invA * MAX_CONTACT_MASS_RATIO) invB = invA * MAX_CONTACT_MASS_RATIO;
-      }
+      // add kinetic energy.
+      const invA = a.inverseMass;
+      const invB = b.inverseMass;
       const invSum = invA + invB;
       const shiftA = closing * invA / invSum;
       const shiftB = closing * invB / invSum;

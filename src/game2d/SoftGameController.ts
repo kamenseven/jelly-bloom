@@ -88,6 +88,7 @@ export class SoftGameController {
     );
     this.world.constrainBody = (body) => this.alignSupply(body);
     this.world.verticalCenterRange = (body) => this.supply.includes(body) ? SUPPLY_Y_RANGE : undefined;
+    this.world.canSleep = (body) => !this.supply.includes(body);
     this.world.constrainVelocity = (body) => {
       if (!this.supply.includes(body)) return;
       body.cancelOutwardVerticalDrift(-1);

@@ -666,9 +666,12 @@ export class SoftBody {
     this.areaError = this.areaRatio - 1;
     this.updateBounds();
 
-    if (this.age > 0.8 && !this.touched) {
+    if (this.age > 0.8 && this.touched) {
       const speedSq = this.centerVX * this.centerVX + this.centerVY * this.centerVY;
-      if (speedSq < 0.0025 && this.maxNodeSpeedSq < 0.02 && Math.abs(this.areaError) < 0.02) {
+      // Require the membrane itself to be calm before freezing. A balloon can
+      // have a still centre while still carrying a large shape error; freezing
+      // that state and later waking it releases a visible pop.
+      if (speedSq < 0.0225 && this.maxNodeSpeedSq < 0.04 && Math.abs(this.areaError) < 0.05) {
         this.sleepTimer += dt;
       } else {
         this.sleepTimer = 0;
@@ -676,7 +679,25 @@ export class SoftBody {
     } else {
       this.sleepTimer = 0;
     }
-    this.sleeping = this.sleepTimer > 0.65;
+  }
+
+  /** Zero residual motion and clear transient solver state before skipping updates. */
+  freezeForSleep(): void {
+    this.vx.fill(0);
+    this.vy.fill(0);
+    this.centerVX = 0;
+    this.centerVY = 0;
+    this.prevCenterVX = 0;
+    this.prevCenterVY = 0;
+    this.liquidVX = 0;
+    this.liquidVY = 0;
+    this.maxNodeSpeedSq = 0;
+    this.ppx.set(this.px);
+    this.ppy.set(this.py);
+  }
+
+  get maxNodeSpeed(): number {
+    return Math.sqrt(this.maxNodeSpeedSq);
   }
 
   updateCenter(): void {
